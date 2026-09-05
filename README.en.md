@@ -162,15 +162,15 @@ no section table is created.
 
 | Client | Config file | Verification |
 | --- | --- | --- |
-| **Claude Code** CLI | `.mcp.json` | Verified on macOS |
-| **Codex** CLI / Desktop | `.codex/config.toml` | Verified on macOS CLI / Desktop and Windows Desktop |
-| **OpenCode** CLI / Desktop | `opencode.json` | Verified on macOS CLI / Desktop and Windows Desktop |
-| **Grok Build** | `.mcp.json` (loads Claude Code format for compatibility) | Verified on macOS |
-| **OMP (Oh My Pi)** CLI | `.mcp.json` (loads Claude Code format for compatibility) | Verified on macOS |
-| **Antigravity** CLI | `.agents/mcp_config.json` | Project-level MCP auto-registration supported; platform combinations not yet verified |
-| **DeepSeek Harness (DSH)** | `~/.dsh/cordis.patch.yml` (home-level patch, applies to all profiles) | Auto-registration supported; verified on macOS and Windows |
+| **Claude Code** CLI | `.mcp.json` | Verified on macOS and Linux |
+| **Codex** CLI / Desktop | `.codex/config.toml` | Verified on macOS CLI / Desktop, Linux CLI / Desktop, and Windows Desktop |
+| **OpenCode** CLI / Desktop | `opencode.json` | Verified on macOS CLI / Desktop, Linux CLI / Desktop, and Windows Desktop |
+| **Grok Build** | `.mcp.json` (loads Claude Code format for compatibility) | Verified on macOS and Linux |
+| **OMP (Oh My Pi)** CLI | `.mcp.json` (loads Claude Code format for compatibility) | Verified on macOS and Linux |
+| **Antigravity** CLI | `.agents/mcp_config.json` | Project-level MCP auto-registration supported; verified on Linux |
+| **DeepSeek Harness (DSH)** | `~/.dsh/cordis.patch.yml` (home-level patch, applies to all profiles) | Auto-registration supported; verified on macOS, Linux, and Windows |
 
-Launch any supported client in the vault directory to use all skills. Other platforms or client combinations have not been validated yet.
+Launch any supported client in the vault directory to use all skills. Every listed Linux client combination has been verified; unlisted platform or client combinations have not yet been validated.
 
 > **DSH Windows support**: The DSH client supports Windows, and the DSH auto-registration in `lifeos init` / `lifeos upgrade` is a cross-platform implementation. On Windows, `~/.dsh` resolves to `%USERPROFILE%\.dsh` (default `C:\Users\<username>\.dsh`), with the same registration logic as macOS: the `mcp-lifeos` plugin entry is merged into `cordis.patch.yml` and applies to all profiles. The project has completed Windows cross-platform fixes (path separators, script entry points, Python Chinese output, etc.), and the CI test matrix covers Windows.
 
