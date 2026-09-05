@@ -44,27 +44,27 @@ function printHelp(): void {
 Usage:
   lifeos                       Start MCP server (default)
   lifeos init [path] [options] Create a new LifeOS vault
-  lifeos upgrade [path] [opts] 原子升级资产、配置、项目身份与数据库
+  lifeos upgrade [path] [opts] Upgrade assets, configuration, project identities, and database atomically
   lifeos doctor [path]         Check vault health
   lifeos rename [path]         Rename a vault directory
   lifeos rules <cmd> [path]    List, audit, classify, archive or restore memory
   lifeos archive [path] [opts] Archive done projects/drafts/plans and old diaries
 
 Options (archive):
-  --candidates <file>  候选清单 JSON 文件（缺省从 stdin 读取）
-  --date <YYYY-MM-DD>  归档日期（缺省今天）
-  --dry-run            只预检并列出计划，不移动、不写入
-  --skip-notify        不通知记忆索引（默认通知）
+  --candidates <file>  Candidate manifest JSON file (default: stdin)
+  --date <YYYY-MM-DD>  Archive date (default: today)
+  --dry-run            Validate and print the plan without moving or writing files
+  --skip-notify        Skip memory index notifications (notifications are enabled by default)
 
 Options (init / upgrade):
   --lang, -l <zh|en>   Language preset (default: auto-detect / from config)
 
 Options (upgrade):
-  --scope-map, -m <file>  指定 V4 scope map；缺省时由旧数据库自动生成
-  --accept-scope-map      审阅后接受所有已有有效建议（占位 scope 仍会被拒绝）
-  --restore <journal>     从外部 cutover journal 显式恢复
+  --scope-map, -m <file>  Use a V4 scope map file (default: generate one from the legacy database)
+  --accept-scope-map      Accept all existing valid suggestions after review (placeholder scopes are rejected)
+  --restore <journal>     Restore explicitly from an external cutover journal
 
-V1–V3 升级会自动补齐缺失项目 ID，并从旧记忆中的明确源码路径发现高置信仓库绑定。
+V1–V3 upgrades add missing project IDs and discover high-confidence repository bindings from explicit source paths in legacy memory.
 
 Options (global):
   --help, -h           Show this help

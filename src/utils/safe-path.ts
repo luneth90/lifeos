@@ -13,9 +13,9 @@ function lstatIfPresent(path: string): ReturnType<typeof lstatSync> | null {
 /** 返回已解析符号链接的真实 Vault 根目录。所有写闸和升级路径都以此为身份。 */
 export function canonicalVaultRoot(vaultRoot: string): string {
 	const requested = resolve(vaultRoot);
-	if (!existsSync(requested)) throw new Error(`Vault 不存在：${requested}`);
+	if (!existsSync(requested)) throw new Error(`Vault does not exist: ${requested}`);
 	const canonical = realpathSync.native(requested);
-	if (!statSync(canonical).isDirectory()) throw new Error(`Vault 不是目录：${canonical}`);
+	if (!statSync(canonical).isDirectory()) throw new Error(`Vault is not a directory: ${canonical}`);
 	return canonical;
 }
 
@@ -27,14 +27,15 @@ export function canonicalVaultLocation(vaultRoot: string): string {
 	const requested = resolve(vaultRoot);
 	if (existsSync(requested)) return canonicalVaultRoot(requested);
 	const parent = realpathSync.native(resolve(requested, '..'));
-	if (!statSync(parent).isDirectory()) throw new Error(`Vault 父目录不是目录：${parent}`);
+	if (!statSync(parent).isDirectory())
+		throw new Error(`Vault parent is not a directory: ${parent}`);
 	return join(parent, basename(requested));
 }
 
 function containedRelative(root: string, target: string): string {
 	const rel = relative(root, target);
 	if (rel === '' || rel.startsWith(`..${sep}`) || rel === '..' || isAbsolute(rel)) {
-		throw new Error(`路径必须位于 Vault 内：${target}`);
+		throw new Error(`Path must be inside the Vault: ${target}`);
 	}
 	return rel;
 }
@@ -60,7 +61,7 @@ export function assertVaultPathSafe(vaultRoot: string, target: string): string {
 		const stat = lstatIfPresent(current);
 		if (!stat) break;
 		if (stat.isSymbolicLink()) {
-			throw new Error(`拒绝通过符号链接修改 Vault：${current}`);
+			throw new Error(`Refusing to modify the Vault through a symbolic link: ${current}`);
 		}
 	}
 	return resolvedTarget;
@@ -72,7 +73,8 @@ export function assertManagedTreeSafe(vaultRoot: string, target: string): void {
 	if (!lstatIfPresent(safeTarget)) return;
 	const visit = (path: string): void => {
 		const stat = lstatSync(path);
-		if (stat.isSymbolicLink()) throw new Error(`受管目录包含符号链接：${path}`);
+		if (stat.isSymbolicLink())
+			throw new Error(`Managed directory contains a symbolic link: ${path}`);
 		if (!stat.isDirectory()) return;
 		for (const entry of readdirSync(path)) visit(join(path, entry));
 	};

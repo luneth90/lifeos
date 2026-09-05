@@ -666,7 +666,7 @@ describe('server 最终 V2/V5 契约', () => {
 	it('不存在的 Vault 返回结构化启动错误且不留下 runtime', () => {
 		const result = testing.callMemoryBootstrap({ vault_root: join(vault.root, 'missing') });
 		expect(result).toMatchObject({ status: 'error', _layer0: '' });
-		expect(result.startup_error).toContain('Vault 不存在');
+		expect(result.startup_error).toContain('Vault does not exist');
 		expect(testing.runtimeCount()).toBe(0);
 		expect(coreMock.memoryStartup).not.toHaveBeenCalled();
 	});

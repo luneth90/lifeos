@@ -272,7 +272,7 @@ const safeRelativePathSchema = z
 	.min(1)
 	.superRefine((value, context) => {
 		if (value.includes('\0')) {
-			context.addIssue({ code: 'custom', message: '路径不能包含 NUL 字符' });
+			context.addIssue({ code: 'custom', message: 'Path must not contain NUL characters' });
 			return;
 		}
 		const portable = value.replace(/\\/g, '/');
@@ -282,13 +282,19 @@ const safeRelativePathSchema = z
 			portable.startsWith('/') ||
 			portable.split('/').some((component) => component === '.' || component === '..')
 		) {
-			context.addIssue({ code: 'custom', message: '必须是 Vault 内不含 . 或 .. 的相对路径' });
+			context.addIssue({
+				code: 'custom',
+				message: 'Must be a Vault-relative path without . or .. segments',
+			});
 		}
 	});
 
 const safeFileNameSchema = safeRelativePathSchema.superRefine((value, context) => {
 	if (value.includes('/') || value.includes('\\')) {
-		context.addIssue({ code: 'custom', message: '必须是单个文件名，不能包含目录分隔符' });
+		context.addIssue({
+			code: 'custom',
+			message: 'Must be a single filename without directory separators',
+		});
 	}
 });
 
@@ -344,11 +350,11 @@ const contextBudgetsSchema = z
 
 const repositoryIdSchema = z
 	.string()
-	.regex(/^[a-z0-9][a-z0-9._-]*$/, 'repository id 必须是可移植的小写 ASCII 标识符');
+	.regex(/^[a-z0-9][a-z0-9._-]*$/, 'repository id must be a portable lowercase ASCII identifier');
 
 const toolIdSchema = z
 	.string()
-	.regex(/^[a-z0-9][a-z0-9._-]*$/, 'tool id 必须是可移植的小写 ASCII 标识符');
+	.regex(/^[a-z0-9][a-z0-9._-]*$/, 'tool id must be a portable lowercase ASCII identifier');
 
 const toolBindingSchema = z
 	.object({
@@ -357,7 +363,7 @@ const toolBindingSchema = z
 	})
 	.strict()
 	.refine((binding) => binding.commands.length > 0 || binding.skills.length > 0, {
-		message: 'tool binding 必须至少声明一个 command 或 skill 别名',
+		message: 'tool binding must declare at least one command or skill alias',
 	});
 
 const memorySchema = z
@@ -431,7 +437,7 @@ function assertNoDeprecatedContextBudgetKeys(raw: Record<string, unknown>, sourc
 	if (keys.length > 0) {
 		throw new ConfigValidationError(
 			source,
-			keys.map((key) => `  - memory.context_budgets.${key}: 已弃用；请先运行 lifeos upgrade`),
+			keys.map((key) => `  - memory.context_budgets.${key}: deprecated; run lifeos upgrade first`),
 		);
 	}
 }
@@ -439,23 +445,31 @@ function assertNoDeprecatedContextBudgetKeys(raw: Record<string, unknown>, sourc
 function assertFinalYamlMemoryContract(raw: Record<string, unknown>, source: string): void {
 	const memory = raw.memory;
 	if (!memory || typeof memory !== 'object' || Array.isArray(memory)) {
-		throw new ConfigValidationError(source, ['  - memory: 最终配置必须显式提供 memory']);
+		throw new ConfigValidationError(source, [
+			'  - memory: final configuration must provide memory explicitly',
+		]);
 	}
 	const record = memory as Record<string, unknown>;
 	const errors: string[] = [];
 	if (record.contract_version !== 2) {
-		errors.push('  - memory.contract_version: 必须显式为 2；请先运行 lifeos upgrade');
+		errors.push('  - memory.contract_version: must explicitly be 2; run lifeos upgrade first');
 	}
 	if (!('repository_bindings' in record)) {
-		errors.push('  - memory.repository_bindings: 最终配置必须显式提供');
+		errors.push(
+			'  - memory.repository_bindings: final configuration must provide this field explicitly',
+		);
 	}
 	const budgets = record.context_budgets;
 	if (!budgets || typeof budgets !== 'object' || Array.isArray(budgets)) {
-		errors.push('  - memory.context_budgets: 最终配置必须显式提供');
+		errors.push(
+			'  - memory.context_budgets: final configuration must provide this field explicitly',
+		);
 	} else {
 		for (const key of CONTEXT_BUDGET_KEYS) {
 			if (!(key in (budgets as Record<string, unknown>))) {
-				errors.push(`  - memory.context_budgets.${key}: 最终配置必须显式提供`);
+				errors.push(
+					`  - memory.context_budgets.${key}: final configuration must provide this field explicitly`,
+				);
 			}
 		}
 	}

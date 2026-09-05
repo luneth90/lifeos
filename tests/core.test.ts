@@ -64,7 +64,7 @@ describe('memoryStartup 最终 V2/V5 契约', () => {
 		writeFileSync(vault.dbPath, '');
 
 		expect(() => memoryStartup({ dbPath: vault.dbPath, vaultRoot: vault.root })).toThrow(
-			/未版本化|需要离线迁移|Schema V5|schema_version/,
+			/unversioned database|run lifeos upgrade|Schema V5|schema_version/,
 		);
 		expect(statSync(vault.dbPath).size).toBe(0);
 	});
@@ -74,7 +74,7 @@ describe('memoryStartup 最终 V2/V5 契约', () => {
 		writeFileSync(agentsPath, `${readFileSync(agentsPath, 'utf-8')}\n用户自定义规则\n`, 'utf-8');
 
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			'managed asset 哈希不匹配：AGENTS.md',
+			'Managed asset hash does not match: AGENTS.md',
 		);
 		expect(() => memoryStartup({ dbPath: vault.dbPath, vaultRoot: vault.root })).not.toThrow();
 	});

@@ -288,7 +288,7 @@ function checkProjectIds(
 		if (frontmatter?.type !== 'project') continue;
 		const id = typeof frontmatter.id === 'string' ? frontmatter.id.trim() : '';
 		if (!id) {
-			issues.push(`缺少 id: ${file}`);
+			issues.push(`missing id: ${file}`);
 			continue;
 		}
 		if (
@@ -296,13 +296,13 @@ function checkProjectIds(
 			id.includes('{{') ||
 			id.toLowerCase().includes('placeholder')
 		) {
-			issues.push(`占位 id: ${file}`);
+			issues.push(`placeholder id: ${file}`);
 		}
 		if (!/^[a-z0-9][a-z0-9._-]*$/.test(id)) {
-			issues.push(`id 不是可移植的小写 ASCII 标识符 ${id}: ${file}`);
+			issues.push(`id is not a portable lowercase ASCII identifier ${id}: ${file}`);
 		}
 		const previous = seen.get(id);
-		if (previous) issues.push(`重复 id ${id}: ${previous}, ${file}`);
+		if (previous) issues.push(`duplicate id ${id}: ${previous}, ${file}`);
 		else seen.set(id, file);
 	}
 	check(
@@ -328,7 +328,7 @@ function checkProtocolAssets(
 	check(
 		'memory protocol assets',
 		bad.length ? 'fail' : 'pass',
-		bad.length ? `旧协议残留: ${bad.join(', ')}` : undefined,
+		bad.length ? `legacy protocol references: ${bad.join(', ')}` : undefined,
 	);
 	void config;
 }
@@ -470,7 +470,7 @@ function checkDbHealth(
 		const recovery =
 			recoveryItemId === undefined
 				? ''
-				: `；恢复方式：lifeos rules archive；Vault=${JSON.stringify(targetPath)}；item_id=${recoveryItemId}；reason=缩减全局 hard 规则`;
+				: `; recovery: lifeos rules archive; vault=${JSON.stringify(targetPath)}; item_id=${recoveryItemId}; reason=reduce global hard rules`;
 		check(
 			'global hard runtime safety',
 			hardSafety.ok ? 'pass' : 'fail',
@@ -532,18 +532,22 @@ function checkGitDatabaseArtifacts(
 		encoding: 'utf8',
 	});
 	if (rootResult.error) {
-		check('database Git hygiene', 'warn', `无法执行 Git 检查：${rootResult.error.message}`);
+		check('database Git hygiene', 'warn', `Unable to run Git check: ${rootResult.error.message}`);
 		return;
 	}
 	if (rootResult.status !== 0) {
 		const detail = rootResult.stderr.trim();
 		if (/not a git repository/i.test(detail)) {
-			check('database Git hygiene', 'pass', '未检测到 Git worktree；未修改任何 Git 配置');
+			check(
+				'database Git hygiene',
+				'pass',
+				'No Git worktree detected; no Git configuration changed',
+			);
 		} else {
 			check(
 				'database Git hygiene',
 				'warn',
-				`Git worktree 检测失败：${detail || `退出码 ${rootResult.status}`}`,
+				`Git worktree detection failed: ${detail || `exit code ${rootResult.status}`}`,
 			);
 		}
 		return;
@@ -557,7 +561,7 @@ function checkGitDatabaseArtifacts(
 		check(
 			'database Git hygiene',
 			'warn',
-			`无法规范化 Git 路径：${error instanceof Error ? error.message : String(error)}`,
+			`Unable to normalize Git path: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return;
 	}
@@ -572,7 +576,11 @@ function checkGitDatabaseArtifacts(
 		relativePath: relative(gitRoot, path).replace(/\\/g, '/'),
 	}));
 	if (artifacts.some((artifact) => artifact.relativePath.startsWith('../'))) {
-		check('database Git hygiene', 'warn', '数据库临时文件不在当前 Git worktree 内，无法检查');
+		check(
+			'database Git hygiene',
+			'warn',
+			'Database temporary files are outside the current Git worktree; unable to check',
+		);
 		return;
 	}
 
@@ -594,7 +602,11 @@ function checkGitDatabaseArtifacts(
 		);
 		if (trackedResult.status === 0) tracked.push(artifact.relativePath);
 		else if (trackedResult.status !== 1) {
-			check('database Git hygiene', 'warn', `无法检查跟踪状态：${artifact.relativePath}`);
+			check(
+				'database Git hygiene',
+				'warn',
+				`Unable to check tracked status: ${artifact.relativePath}`,
+			);
 			return;
 		}
 
@@ -605,7 +617,11 @@ function checkGitDatabaseArtifacts(
 		);
 		if (ignoredResult.status === 1) unignored.push(artifact.relativePath);
 		else if (ignoredResult.status !== 0) {
-			check('database Git hygiene', 'warn', `无法检查忽略状态：${artifact.relativePath}`);
+			check(
+				'database Git hygiene',
+				'warn',
+				`Unable to check ignored status: ${artifact.relativePath}`,
+			);
 			return;
 		}
 	}
@@ -614,7 +630,7 @@ function checkGitDatabaseArtifacts(
 		check(
 			'database Git hygiene',
 			'warn',
-			`SQLite 临时文件已被 Git 跟踪：${tracked.join('、')}。请逐个确认后运行 git rm --cached -- <路径>，再添加忽略规则；doctor 未修改仓库。`,
+			`SQLite temporary files are tracked by Git: ${tracked.join(', ')}. Review each file, run git rm --cached -- <path>, then add ignore rules. doctor did not modify the repository.`,
 		);
 		return;
 	}
@@ -622,11 +638,11 @@ function checkGitDatabaseArtifacts(
 		check(
 			'database Git hygiene',
 			'warn',
-			`SQLite 临时文件未被忽略：${unignored.join('、')}。建议在合适的 .gitignore 中添加精确路径或 *.db-wal、*.db-shm；doctor 未修改仓库。`,
+			`SQLite temporary files are not ignored: ${unignored.join(', ')}. Add exact paths or *.db-wal and *.db-shm to the appropriate .gitignore. doctor did not modify the repository.`,
 		);
 		return;
 	}
-	check('database Git hygiene', 'pass', 'SQLite WAL/SHM 临时文件未被跟踪且已忽略');
+	check('database Git hygiene', 'pass', 'SQLite WAL/SHM temporary files are untracked and ignored');
 }
 
 function memoryDbPath(targetPath: string, config: LifeOSConfig): string {
@@ -683,7 +699,11 @@ function runDatabaseMaintenance(
 			// closed) so the existing index and scan state stay untouched.
 			const dict = loadCustomDictIfPresent(vaultConfig);
 			if (!dict.loaded && dict.error !== undefined) {
-				check('database reindex', 'fail', `custom_dict.txt 加载失败，已中止重建：${dict.error}`);
+				check(
+					'database reindex',
+					'fail',
+					`Failed to load custom_dict.txt; rebuild aborted: ${dict.error}`,
+				);
 				return;
 			}
 			const db = new Database(dbPath);

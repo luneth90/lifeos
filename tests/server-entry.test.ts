@@ -710,7 +710,7 @@ describe('lifeos bin entry', () => {
 				expect(unknown.isError).toBe(true);
 				expect(unknown.content[0]).toMatchObject({
 					type: 'text',
-					text: expect.stringContaining('未找到 memory item：999'),
+					text: expect.stringContaining('Memory item not found: 999'),
 				});
 				expect(unknown.structuredContent).toBeUndefined();
 			});

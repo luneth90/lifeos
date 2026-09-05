@@ -38,7 +38,7 @@ export class MemoryItemValidationError extends Error {
 
 export class MemoryItemNotFoundError extends Error {
 	constructor(itemId: number) {
-		super(`未找到 memory item：${itemId}`);
+		super(`Memory item not found: ${itemId}`);
 		this.name = 'MemoryItemNotFoundError';
 	}
 }
@@ -52,14 +52,14 @@ export class MemoryItemConflictError extends Error {
 
 function validateItemId(itemId: number): void {
 	if (!Number.isInteger(itemId) || itemId <= 0) {
-		throw new MemoryItemValidationError('itemId 必须是正整数');
+		throw new MemoryItemValidationError('itemId must be a positive integer');
 	}
 }
 
 function normalizeTimestamp(value: string, field: string): string {
 	const timestamp = Date.parse(value);
 	if (!value.trim() || !Number.isFinite(timestamp)) {
-		throw new MemoryItemValidationError(`${field} 必须是有效时间戳`);
+		throw new MemoryItemValidationError(`${field} must be a valid timestamp`);
 	}
 	return new Date(timestamp).toISOString();
 }
@@ -67,20 +67,24 @@ function normalizeTimestamp(value: string, field: string): string {
 function validateSlotKey(slotKey: string): void {
 	if (!SLOT_KEY_PATTERN.test(slotKey)) {
 		throw new MemoryItemValidationError(
-			'slotKey 必须符合 <category>:<topic>，且只能包含小写 ASCII、数字、点、下划线和连字符',
+			'slotKey must match <category>:<topic> and contain only lowercase ASCII letters, digits, dots, underscores, and hyphens',
 		);
 	}
 }
 
 function validateScope(scope: MemoryScope): void {
 	if (!MEMORY_SCOPE_TYPES.includes(scope.type)) {
-		throw new MemoryItemValidationError(`非法 scope type：${scope.type}`);
+		throw new MemoryItemValidationError(`Invalid scope type: ${scope.type}`);
 	}
 	if (scope.key !== scope.key.trim()) {
-		throw new MemoryItemValidationError('scope key 不能包含首尾空白');
+		throw new MemoryItemValidationError(
+			'Scope key must not contain leading or trailing whitespace',
+		);
 	}
 	if (scope.type === 'global' ? scope.key !== '' : scope.key === '') {
-		throw new MemoryItemValidationError('global scope 的 key 必须为空，其他 scope 的 key 必须非空');
+		throw new MemoryItemValidationError(
+			'Global scope key must be empty and all other scope keys must be non-empty',
+		);
 	}
 }
 
@@ -96,7 +100,7 @@ export function assertNotTemporaryFileScope(db: Database.Database, scope: Memory
 		.get(scope.key, scope.key) as { type: string } | undefined;
 	if (row && TEMPORARY_FILE_TYPES.includes(row.type)) {
 		throw new MemoryItemValidationError(
-			`[Memory Policy Violation] 严禁为临时计划或草稿文件 (${scope.key}) 写入持久记忆。阶段性方案请保留在 Markdown 正文中。`,
+			`[Memory Policy Violation] Persistent memory cannot be written for temporary plan or draft files (${scope.key}). Keep interim decisions in the Markdown body.`,
 		);
 	}
 }
@@ -109,7 +113,9 @@ function parseRelatedFiles(value: string): string[] {
 		}
 		return parsed;
 	} catch {
-		throw new MemoryItemValidationError('数据库中的 related_files 不是合法字符串数组');
+		throw new MemoryItemValidationError(
+			'related_files in the database is not a valid string array',
+		);
 	}
 }
 
@@ -151,13 +157,13 @@ function eventContext(
 		metadata.correlationId?.trim() || `${actor}:${eventType}:${itemId}:${occurredAt}`;
 	const reason = metadata.reason === undefined ? null : metadata.reason.trim();
 	if (metadata.actor !== undefined && !metadata.actor.trim()) {
-		throw new MemoryItemValidationError('actor 不能为空');
+		throw new MemoryItemValidationError('actor must not be empty');
 	}
 	if (metadata.correlationId !== undefined && !metadata.correlationId.trim()) {
-		throw new MemoryItemValidationError('correlationId 不能为空');
+		throw new MemoryItemValidationError('correlationId must not be empty');
 	}
 	if (metadata.reason !== undefined && !reason) {
-		throw new MemoryItemValidationError('事件原因不能为空');
+		throw new MemoryItemValidationError('Event reason must not be empty');
 	}
 	return { actor, correlationId, reason };
 }
@@ -225,7 +231,9 @@ export function updateMemoryItemForFileMove(
 	},
 ): ScopedMemoryItem | null {
 	if (!db.inTransaction) {
-		throw new MemoryItemValidationError('文件移动投影与事件必须在同一事务内更新');
+		throw new MemoryItemValidationError(
+			'File-move projection and event must be updated in the same transaction',
+		);
 	}
 	const updatedAt = normalizeTimestamp(input.updatedAt, 'updatedAt');
 	const existing = requireById(db, input.itemId);
@@ -235,7 +243,7 @@ export function updateMemoryItemForFileMove(
 	validateScope(scope);
 	assertNotTemporaryFileScope(db, scope);
 	if (relatedFiles.some((file) => typeof file !== 'string' || !file.trim())) {
-		throw new MemoryItemValidationError('relatedFiles 必须是非空字符串数组');
+		throw new MemoryItemValidationError('relatedFiles must be an array of non-empty strings');
 	}
 	const scopeChanged = scope.type !== before.scope.type || scope.key !== before.scope.key;
 	const relatedFilesChanged = JSON.stringify(relatedFiles) !== JSON.stringify(before.relatedFiles);
@@ -248,7 +256,7 @@ export function updateMemoryItemForFileMove(
 		`).run(scope.type, scope.key, JSON.stringify(relatedFiles), updatedAt, input.itemId);
 	} catch (error) {
 		if (isUniqueConstraint(error)) {
-			throw new MemoryItemConflictError('文件移动后的目标复合键已存在');
+			throw new MemoryItemConflictError('Target composite key already exists after file move');
 		}
 		throw error;
 	}
@@ -276,30 +284,30 @@ export function upsertMemoryItem(
 	input: UpsertMemoryItemInput,
 ): UpsertMemoryItemResult {
 	validateSlotKey(input.slotKey);
-	if (!input.content.trim()) throw new MemoryItemValidationError('content 不能为空');
+	if (!input.content.trim()) throw new MemoryItemValidationError('content must not be empty');
 	if (!MEMORY_ITEM_KINDS.includes(input.itemKind)) {
-		throw new MemoryItemValidationError(`非法 itemKind：${input.itemKind}`);
+		throw new MemoryItemValidationError(`Invalid itemKind: ${input.itemKind}`);
 	}
 	if (input.itemKind === 'event') {
-		throw new MemoryItemValidationError('event 不能通过 memory_log 新建或更新');
+		throw new MemoryItemValidationError('event cannot be created or updated through memory_log');
 	}
 	validateScope(input.scope);
 	assertNotTemporaryFileScope(db, input.scope);
 	const priority = input.priority ?? 50;
 	if (!Number.isInteger(priority) || priority < 0 || priority > 100) {
-		throw new MemoryItemValidationError('priority 必须是 0–100 的整数');
+		throw new MemoryItemValidationError('priority must be an integer from 0 to 100');
 	}
 	const enforcement = input.enforcement ?? 'soft';
 	if (!MEMORY_ENFORCEMENTS.includes(enforcement)) {
-		throw new MemoryItemValidationError(`非法 enforcement：${enforcement}`);
+		throw new MemoryItemValidationError(`Invalid enforcement: ${enforcement}`);
 	}
 	const source = input.source ?? 'preference';
 	if (!MEMORY_SOURCES.includes(source)) {
-		throw new MemoryItemValidationError(`非法 source：${source}`);
+		throw new MemoryItemValidationError(`Invalid source: ${source}`);
 	}
 	const relatedFiles = input.relatedFiles ?? [];
 	if (relatedFiles.some((file) => typeof file !== 'string' || !file.trim())) {
-		throw new MemoryItemValidationError('relatedFiles 必须是非空字符串数组');
+		throw new MemoryItemValidationError('relatedFiles must be an array of non-empty strings');
 	}
 	const expiresAt =
 		input.expiresAt === null || input.expiresAt === undefined
@@ -329,11 +337,11 @@ export function upsertMemoryItem(
 		if (existing) {
 			if (existing.status !== 'active') {
 				throw new MemoryItemConflictError(
-					`memory item ${existing.item_id} 为 ${existing.status}，必须先通过治理接口恢复`,
+					`Memory item ${existing.item_id} is ${existing.status} and must be restored through the governance interface first`,
 				);
 			}
 			if (existing.item_kind !== input.itemKind) {
-				throw new MemoryItemConflictError('itemKind 变更必须使用 reclassifyMemoryItem');
+				throw new MemoryItemConflictError('itemKind changes must use reclassifyMemoryItem');
 			}
 			const before = rowToItem(existing);
 			const finalSource =
@@ -412,13 +420,13 @@ export function listMemoryItems(
 	input: ListMemoryItemsInput = {},
 ): ScopedMemoryItem[] {
 	if (input.itemKind && !MEMORY_ITEM_KINDS.includes(input.itemKind)) {
-		throw new MemoryItemValidationError(`非法 itemKind：${input.itemKind}`);
+		throw new MemoryItemValidationError(`Invalid itemKind: ${input.itemKind}`);
 	}
 	if (input.status && !MEMORY_ITEM_STATUSES.includes(input.status)) {
-		throw new MemoryItemValidationError(`非法 status：${input.status}`);
+		throw new MemoryItemValidationError(`Invalid status: ${input.status}`);
 	}
 	if (input.source && !MEMORY_SOURCES.includes(input.source)) {
-		throw new MemoryItemValidationError(`非法 source：${input.source}`);
+		throw new MemoryItemValidationError(`Invalid source: ${input.source}`);
 	}
 	const conditions: string[] = [];
 	const params: unknown[] = [];
@@ -451,7 +459,7 @@ export function listMemoryItems(
 	}
 	const limit = input.limit ?? 100;
 	if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
-		throw new MemoryItemValidationError('limit 必须是 1–10000 的整数');
+		throw new MemoryItemValidationError('limit must be an integer from 1 to 10000');
 	}
 	const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 	const rows = db
@@ -473,13 +481,13 @@ export function archiveMemoryItem(
 	db: Database.Database,
 	input: ArchiveMemoryItemInput,
 ): ScopedMemoryItem {
-	if (!input.reason.trim()) throw new MemoryItemValidationError('归档原因不能为空');
+	if (!input.reason.trim()) throw new MemoryItemValidationError('Archive reason must not be empty');
 	const archivedAt = normalizeTimestamp(input.archivedAt ?? new Date().toISOString(), 'archivedAt');
 	const archive = db.transaction(() => {
 		const existing = requireById(db, input.itemId);
 		const before = rowToItem(existing);
 		if (existing.status === 'archived') {
-			throw new MemoryItemConflictError(`memory item ${input.itemId} 已归档`);
+			throw new MemoryItemConflictError(`Memory item ${input.itemId} is already archived`);
 		}
 		db.prepare(`
 			UPDATE memory_items SET status = 'archived', archived_at = ?,
@@ -507,9 +515,11 @@ export function forgetScopeMemoryItems(
 	validateScope(scope);
 	if (scope.type === 'global') {
 		// 安全保护：禁止一键清空全部全局行为约束（Layer 0），全局条目须逐条 item_id 归档
-		throw new MemoryItemValidationError('禁止批量归档 global scope，请改用逐条 item_id 归档');
+		throw new MemoryItemValidationError(
+			'Bulk archival of global scope is forbidden; archive one item_id at a time',
+		);
 	}
-	if (!reason.trim()) throw new MemoryItemValidationError('归档原因不能为空');
+	if (!reason.trim()) throw new MemoryItemValidationError('Archive reason must not be empty');
 	const now = new Date().toISOString();
 	const archive = db.transaction(() => {
 		const rows = db
@@ -553,10 +563,10 @@ export function restoreMemoryItem(
 		const existing = requireById(db, input.itemId);
 		const before = rowToItem(existing);
 		if (existing.status !== 'archived') {
-			throw new MemoryItemConflictError(`memory item ${input.itemId} 未归档`);
+			throw new MemoryItemConflictError(`Memory item ${input.itemId} is not archived`);
 		}
 		if (existing.item_kind === 'event') {
-			throw new MemoryItemConflictError('event 不能恢复为有效记忆');
+			throw new MemoryItemConflictError('event cannot be restored as active memory');
 		}
 		const nextStatus =
 			existing.expires_at && Date.parse(existing.expires_at) < Date.parse(restoredAt)
@@ -602,10 +612,10 @@ export function reclassifyMemoryItem(
 		assertNotTemporaryFileScope(db, scope);
 		validateSlotKey(slotKey);
 		if (!MEMORY_ITEM_KINDS.includes(itemKind)) {
-			throw new MemoryItemValidationError(`非法 itemKind：${itemKind}`);
+			throw new MemoryItemValidationError(`Invalid itemKind: ${itemKind}`);
 		}
 		if (itemKind === 'event' && existing.status !== 'archived') {
-			throw new MemoryItemConflictError('只有已归档条目才能重分类为 event');
+			throw new MemoryItemConflictError('Only archived items can be reclassified as event');
 		}
 		try {
 			db.prepare(`
@@ -614,7 +624,7 @@ export function reclassifyMemoryItem(
 			`).run(scope.type, scope.key, slotKey, itemKind, updatedAt, input.itemId);
 		} catch (error) {
 			if (isUniqueConstraint(error)) {
-				throw new MemoryItemConflictError('重分类目标复合键已存在');
+				throw new MemoryItemConflictError('Reclassification target composite key already exists');
 			}
 			throw error;
 		}

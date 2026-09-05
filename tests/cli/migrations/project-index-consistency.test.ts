@@ -99,7 +99,7 @@ describe('升级期项目索引一致性', () => {
 			reindexAndAssertProjectCatalog(db, vault.root, config, [
 				{ id: 'planned-id', paths: ['20_项目/Mismatch.md'] },
 			]),
-		).toThrow(/索引 id 与计划不一致/);
+		).toThrow(/index id does not match the plan/);
 		expect(db.prepare('SELECT COUNT(*) AS count FROM vault_index').get()).toEqual({ count: 0 });
 		expect(db.prepare('SELECT * FROM scan_state').get()).toMatchObject({
 			file_path: '20_项目/Mismatch.md',
@@ -116,7 +116,7 @@ describe('升级期项目索引一致性', () => {
 			reindexAndAssertProjectCatalog(db, vault.root, config, [
 				{ id: 'shared-id', paths: ['20_项目/Unique.md'] },
 			]),
-		).toThrow(/entity_id 不唯一/);
+		).toThrow(/entity_id is not unique/);
 		expect(db.prepare('SELECT file_path FROM vault_index ORDER BY file_path').all()).toEqual([
 			{ file_path: '00_草稿/冲突.md' },
 		]);
@@ -133,22 +133,22 @@ describe('升级期项目索引一致性', () => {
 				{ id: 'same', paths: ['20_项目/A.md'] },
 				{ id: 'same', paths: ['20_项目/B.md'] },
 			]),
-		).toThrow(/id 重复/);
+		).toThrow(/Duplicate id/);
 		expect(() =>
 			reindexAndAssertProjectCatalog(db, vault.root, config, [
 				{ id: 'multi', paths: ['20_项目/A.md', '20_项目/B.md'] },
 			]),
-		).toThrow(/只能声明一个项目主文件/);
+		).toThrow(/must declare exactly one main file/);
 		expect(() =>
 			reindexAndAssertProjectCatalog(db, vault.root, config, [
 				{ id: 'absolute', paths: [join(vault.root, '20_项目/A.md')] },
 			]),
-		).toThrow(/Vault 相对路径/);
+		).toThrow(/Vault-relative path/);
 		expect(() =>
 			reindexAndAssertProjectCatalog(db, vault.root, config, [
 				{ id: 'outside', paths: ['00_草稿/Outside.md'] },
 			]),
-		).toThrow(/不在项目目录内/);
+		).toThrow(/outside the projects directory/);
 	});
 
 	it('清理 catalog 外陈旧项目行及其 scan_state，形成当前项目索引闭包', () => {
@@ -270,6 +270,6 @@ describe('升级期项目索引一致性', () => {
 
 		expect(() =>
 			assertProjectMemoryScopesResolveToCatalog(db, vault.root, config, catalog),
-		).toThrow(/当前项目 catalog 不存在/);
+		).toThrow(/not present in the current project catalog/);
 	});
 });

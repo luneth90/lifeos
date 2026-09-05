@@ -325,7 +325,7 @@ function findSymlinkAncestor(vaultRoot: string, relPath: string): string | null 
 function relocatedPath(source: string, target: string, path: string): string {
 	if (path === source) return target;
 	if (path.startsWith(`${source}/`)) return `${target}${path.slice(source.length)}`;
-	throw new Error(`main_file 不在候选 source 下: ${path}`);
+	throw new Error(`main_file is not under the candidate source: ${path}`);
 }
 
 function collectFiles(directory: string, base = ''): string[] {
@@ -540,7 +540,7 @@ function writeArchived(
  */
 export function runArchive(options: RunArchiveOptions): ArchiveReport {
 	if (!dateParts(options.archiveDate)) {
-		throw new Error(`无效归档日期: ${options.archiveDate}（应为 YYYY-MM-DD）`);
+		throw new Error(`Invalid archive date: ${options.archiveDate} (expected YYYY-MM-DD)`);
 	}
 	const config = resolveConfig(options.vaultRoot).rawConfig;
 	const report: ArchiveReport = {
@@ -556,16 +556,16 @@ export function runArchive(options: RunArchiveOptions): ArchiveReport {
 	// 1. 候选结构校验
 	for (const candidate of options.candidates) {
 		if (!ENTITY_TYPES.has(candidate.type)) {
-			throw new Error(`未知实体类型: ${candidate.type}`);
+			throw new Error(`Unknown entity type: ${candidate.type}`);
 		}
 		if (!candidate.source || !candidate.target) {
-			throw new Error('候选缺少 source/target');
+			throw new Error('Candidate is missing source/target');
 		}
 		if (candidate.type === 'project' && !candidate.project_id) {
-			throw new Error('project 候选缺少 project_id');
+			throw new Error('Project candidate is missing project_id');
 		}
 		if (candidate.type !== 'diary' && !candidate.main_file) {
-			throw new Error(`${candidate.type} 候选缺少 main_file`);
+			throw new Error(`${candidate.type} candidate is missing main_file`);
 		}
 	}
 

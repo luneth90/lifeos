@@ -167,7 +167,7 @@ describe('V4 scope map 自动生成', () => {
 			{ type: 'project', key: 'gts-learning' },
 			{ type: 'project', key: 'gts-writing' },
 		]);
-		expect(entry?.suggestionReason).toContain('人工消歧');
+		expect(entry?.suggestionReason).toContain('manual disambiguation');
 	});
 
 	it('完全未知的条目不默认归入 global', () => {
@@ -181,7 +181,7 @@ describe('V4 scope map 自动生成', () => {
 			scope: { type: 'file', key: REVIEW_REQUIRED_SCOPE_KEY },
 		});
 		expect(entry?.scope.type).not.toBe('global');
-		expect(entry?.suggestionReason).toContain('未默认写入 global');
+		expect(entry?.suggestionReason).toContain('global was not selected by default');
 	});
 
 	it('输出稳定排序、内容预览和哈希校验', () => {
@@ -200,7 +200,7 @@ describe('V4 scope map 自动生成', () => {
 				[item('content:language', '必须使用中文', { contentHash: '0'.repeat(64) })],
 				{ generatedAt },
 			),
-		).toThrow(/contentHash 与内容不匹配/);
+		).toThrow(/contentHash does not match its content/);
 	});
 
 	it('写入可验证的上下文指纹和生成条目哈希', () => {

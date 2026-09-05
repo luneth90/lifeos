@@ -78,7 +78,9 @@ export class WriteSetChangedError extends Error {
 	readonly changedPaths: string[];
 
 	constructor(changedPaths: string[]) {
-		super(`升级写集在切换前发生变化：\n${changedPaths.map((path) => `- ${path}`).join('\n')}`);
+		super(
+			`Upgrade write set changed before cutover:\n${changedPaths.map((path) => `- ${path}`).join('\n')}`,
+		);
 		this.name = 'WriteSetChangedError';
 		this.changedPaths = changedPaths;
 	}
@@ -86,7 +88,7 @@ export class WriteSetChangedError extends Error {
 
 class EmptySqliteSnapshotError extends Error {
 	constructor(path: string) {
-		super(`SQLite 在线备份未生成有效快照：${path}`);
+		super(`SQLite online backup did not produce a valid snapshot: ${path}`);
 		this.name = 'EmptySqliteSnapshotError';
 	}
 }
@@ -125,7 +127,8 @@ function fsyncTree(path: string): void {
 		}
 		return;
 	}
-	if (!stat.isDirectory()) throw new Error(`写集备份包含不支持的文件类型：${path}`);
+	if (!stat.isDirectory())
+		throw new Error(`Write-set backup contains an unsupported file type: ${path}`);
 	for (const entry of readdirSorted(path)) fsyncTree(join(path, entry));
 	fsyncDirectory(path);
 }
@@ -165,7 +168,7 @@ function normalizeRelativePath(
 			.split('/')
 			.some((part) => part === '' || part === '.' || part === '..')
 	) {
-		throw new Error(`写集路径非法：${JSON.stringify(path)}`);
+		throw new Error(`Invalid write-set path: ${JSON.stringify(path)}`);
 	}
 	const root = canonicalVaultLocation(vaultRoot);
 	const absolutePath = resolve(root, portablePath(path));
@@ -175,7 +178,7 @@ function normalizeRelativePath(
 	if (parent !== root) assertVaultPathSafe(root, parent);
 	const relativePath = portablePath(relative(root, absolutePath));
 	if (!relativePath || relativePath === '..' || relativePath.startsWith('../')) {
-		throw new Error(`写集路径越界：${path}`);
+		throw new Error(`Write-set path escapes its boundary: ${path}`);
 	}
 	return { relativePath, absolutePath };
 }
@@ -186,7 +189,7 @@ function originalKind(path: string): OriginalKind {
 	if (stat.isSymbolicLink()) return 'symlink';
 	if (stat.isFile()) return 'file';
 	if (stat.isDirectory()) return 'directory';
-	throw new Error(`写集目标不是普通文件、目录或符号链接：${path}`);
+	throw new Error(`Write-set target is not a regular file, directory, or symbolic link: ${path}`);
 }
 
 function normalizeTargets(
@@ -198,14 +201,16 @@ function normalizeTargets(
 		const normalized = normalizeRelativePath(vaultRoot, target.path);
 		const kind = originalKind(normalized.absolutePath);
 		if (target.strategy === 'sqlite' && kind !== 'file') {
-			throw new Error(`SQLite 写集目标必须是普通文件：${normalized.relativePath}`);
+			throw new Error(`SQLite write-set target must be a regular file: ${normalized.relativePath}`);
 		}
 		if (target.strategy === 'directory-presence' && kind !== 'absent' && kind !== 'directory') {
-			throw new Error(`目录存在性目标不是普通目录：${normalized.relativePath}`);
+			throw new Error(
+				`Directory-presence target is not a regular directory: ${normalized.relativePath}`,
+			);
 		}
 		const existing = byPath.get(normalized.relativePath);
 		if (existing && existing.strategy !== target.strategy) {
-			throw new Error(`写集路径使用了冲突策略：${normalized.relativePath}`);
+			throw new Error(`Write-set path uses conflicting policies: ${normalized.relativePath}`);
 		}
 		byPath.set(normalized.relativePath, {
 			path: normalized.relativePath,
@@ -242,7 +247,8 @@ function nodeFingerprint(path: string): string {
 			for (const entry of readdirSorted(current)) visit(join(current, entry));
 			return;
 		}
-		if (!currentStat.isFile()) throw new Error(`写集包含不支持的文件类型：${current}`);
+		if (!currentStat.isFile())
+			throw new Error(`Write set contains an unsupported file type: ${current}`);
 		const content = readFileSync(current);
 		hash.update(`file\0${rel}\0${currentStat.mode & 0o7777}\0${content.length}\0`);
 		hash.update(content);
@@ -285,7 +291,7 @@ function quickCheckDatabase(path: string): void {
 	try {
 		const rows = db.pragma('quick_check') as Array<Record<string, unknown>>;
 		if (rows.length !== 1 || Object.values(rows[0] ?? {})[0] !== 'ok') {
-			throw new Error(`SQLite 快照 quick_check 失败：${path}`);
+			throw new Error(`SQLite snapshot quick_check failed: ${path}`);
 		}
 	} finally {
 		db.close();
@@ -354,19 +360,21 @@ function validatePayload(
 	if (entry.strategy === 'directory-presence') return;
 	const payload = payloadPath(backupPath, entry.path);
 	if (entry.originalKind === 'absent') {
-		if (lstatIfPresent(payload)) throw new Error(`缺失目标不应存在备份 payload：${entry.path}`);
+		if (lstatIfPresent(payload))
+			throw new Error(`Missing target must not have a backup payload: ${entry.path}`);
 		return;
 	}
-	if (!lstatIfPresent(payload)) throw new Error(`写集备份 payload 缺失：${entry.path}`);
+	if (!lstatIfPresent(payload))
+		throw new Error(`Write-set backup payload is missing: ${entry.path}`);
 	if (entry.strategy === 'sqlite') {
 		if (!entry.restoreFingerprint || nodeFingerprint(payload) !== entry.restoreFingerprint) {
-			throw new Error(`SQLite 写集快照哈希校验失败：${entry.path}`);
+			throw new Error(`SQLite write-set snapshot hash verification failed: ${entry.path}`);
 		}
 		return;
 	}
 	const expected = override ? hashBufferNode(override) : entry.restoreFingerprint;
 	if (!expected || nodeFingerprint(payload) !== expected) {
-		throw new Error(`写集备份 payload 校验失败：${entry.path}`);
+		throw new Error(`Write-set backup payload verification failed: ${entry.path}`);
 	}
 }
 
@@ -375,7 +383,7 @@ export async function backupWriteSet(
 ): Promise<WriteSetBackupResult> {
 	const root = canonicalVaultLocation(options.vaultRoot);
 	const backupPath = resolve(options.backupPath);
-	if (existsSync(backupPath)) throw new Error('cutover 写集备份已存在');
+	if (existsSync(backupPath)) throw new Error('Cutover write-set backup already exists');
 	const targets = normalizeTargets(root, options.targets);
 	const overrides = new Map<string, Buffer>();
 	for (const [path, content] of options.contentOverrides ?? []) {
@@ -385,7 +393,9 @@ export async function backupWriteSet(
 	for (const path of overrides.keys()) {
 		const target = targets.find((candidate) => candidate.path === path);
 		if (!target || target.strategy !== 'content' || target.originalKind !== 'file') {
-			throw new Error(`备份内容替换不对应现有普通文件：${path}`);
+			throw new Error(
+				`Backup content replacement does not reference an existing regular file: ${path}`,
+			);
 		}
 	}
 
@@ -464,7 +474,7 @@ function readManifest(backupPath: string, cutoverId: string, vaultRoot: string):
 			readFileSync(join(backupPath, MANIFEST_FILENAME), 'utf-8'),
 		) as WriteSetManifest;
 	} catch {
-		throw new Error('写集备份 manifest 缺失或不是有效 JSON');
+		throw new Error('Write-set backup manifest is missing or is not valid JSON');
 	}
 	if (
 		manifest.format !== WRITE_SET_BACKUP_FORMAT ||
@@ -473,7 +483,7 @@ function readManifest(backupPath: string, cutoverId: string, vaultRoot: string):
 		canonicalVaultLocation(manifest.vaultRoot) !== canonicalVaultLocation(vaultRoot) ||
 		!Array.isArray(manifest.entries)
 	) {
-		throw new Error('写集备份 manifest 身份或格式无效');
+		throw new Error('Write-set backup manifest identity or format is invalid');
 	}
 	const seen = new Set<string>();
 	for (const entry of manifest.entries) {
@@ -484,7 +494,7 @@ function readManifest(backupPath: string, cutoverId: string, vaultRoot: string):
 			!['absent', 'file', 'directory', 'symlink'].includes(entry.originalKind) ||
 			seen.has(entry.path)
 		) {
-			throw new Error('写集备份 manifest 条目无效或重复');
+			throw new Error('Write-set backup manifest entry is invalid or duplicated');
 		}
 		if (
 			(entry.sourceFingerprint !== undefined &&
@@ -497,7 +507,7 @@ function readManifest(backupPath: string, cutoverId: string, vaultRoot: string):
 				entry.originalKind !== 'absent') ||
 			(entry.strategy !== 'sqlite' && !entry.sourceFingerprint)
 		) {
-			throw new Error('写集备份 manifest 条目指纹或策略无效');
+			throw new Error('Write-set backup manifest entry fingerprint or policy is invalid');
 		}
 		normalizeRelativePath(vaultRoot, entry.path);
 		seen.add(entry.path);
@@ -512,10 +522,10 @@ export function assertWriteSetBackupIntegrity(options: {
 	backupSha256: string;
 }): WriteSetManifest {
 	if (!/^[a-f0-9]{64}$/.test(options.backupSha256)) {
-		throw new Error('cutover 写集备份哈希缺失或非法');
+		throw new Error('Cutover write-set backup hash is missing or invalid');
 	}
 	if (treeSha256(options.backupPath) !== options.backupSha256) {
-		throw new Error('cutover 写集备份哈希校验失败');
+		throw new Error('Cutover write-set backup hash verification failed');
 	}
 	const manifest = readManifest(options.backupPath, options.cutoverId, options.vaultRoot);
 	for (const entry of manifest.entries) validatePayload(options.backupPath, entry);
@@ -625,7 +635,7 @@ function restoreDirectoryPresence(vaultRoot: string, entry: WriteSetManifestEntr
 			mkdirSync(target, { recursive: true });
 			fsyncDirectory(dirname(target));
 		} else if (stat.isSymbolicLink() || !stat.isDirectory()) {
-			throw new Error(`恢复目录被非普通目录占用：${entry.path}`);
+			throw new Error(`Restore directory is occupied by a non-directory entry: ${entry.path}`);
 		}
 		return;
 	}
@@ -667,17 +677,18 @@ export function assertWriteSetRestored(options: {
 		const target = normalizeRelativePath(options.vaultRoot, entry.path).absolutePath;
 		if (entry.strategy === 'directory-presence') {
 			if (entry.originalKind === 'directory' && originalKind(target) !== 'directory') {
-				throw new Error(`恢复后的目录缺失：${entry.path}`);
+				throw new Error(`Restored directory is missing: ${entry.path}`);
 			}
 			continue;
 		}
 		if (entry.originalKind === 'absent') {
-			if (lstatIfPresent(target)) throw new Error(`恢复后应不存在写集目标：${entry.path}`);
+			if (lstatIfPresent(target))
+				throw new Error(`Write-set target should not exist after restore: ${entry.path}`);
 			continue;
 		}
 		const payload = payloadPath(options.backupPath, entry.path);
 		if (nodeFingerprint(target) !== nodeFingerprint(payload)) {
-			throw new Error(`恢复后的写集目标与备份不一致：${entry.path}`);
+			throw new Error(`Restored write-set target does not match the backup: ${entry.path}`);
 		}
 		if (entry.strategy === 'sqlite') quickCheckDatabase(target);
 	}

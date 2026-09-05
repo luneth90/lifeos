@@ -61,7 +61,7 @@ export default function archiveCommand(
 	try {
 		candidates = JSON.parse(raw) as ArchiveCandidate[];
 	} catch (error) {
-		throw new Error(`候选 JSON 解析失败: ${(error as Error).message}`);
+		throw new Error(`Failed to parse candidate JSON: ${(error as Error).message}`);
 	}
 	const archiveDate = typeof flags.date === 'string' ? flags.date : today();
 	const dryRun = flags['dry-run'] !== undefined;

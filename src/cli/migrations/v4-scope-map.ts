@@ -39,13 +39,13 @@ const DEFAULT_GLOBAL_RULE_SLOTS = [
 ] as const;
 
 const RETIRED_PROFILE_SLOTS = new Map([
-	['profile:current_focus', '由 TaskBoard 焦点区块接管'],
-	['profile:summary', '由结构化画像条目接管'],
+	['profile:current_focus', 'Superseded by the TaskBoard focus section'],
+	['profile:summary', 'Superseded by structured profile items'],
 ]);
 
 const RETIRED_EVENT_SLOTS = new Map([
-	['archive:diary', '一次性历史归档记录，不再进入有效上下文'],
-	['workflow:memory-protocol', '已被 V4 作用域记忆协议替代'],
+	['archive:diary', 'One-time historical archive record excluded from active context'],
+	['workflow:memory-protocol', 'Superseded by the V4 scoped memory protocol'],
 ]);
 
 export interface LegacyMemoryInventoryItem {
@@ -162,7 +162,8 @@ function stableSerialize(value: unknown): string {
 		return JSON.stringify(value);
 	}
 	if (typeof value === 'number') {
-		if (!Number.isFinite(value)) throw new Error('scope map 指纹不支持非有限数字');
+		if (!Number.isFinite(value))
+			throw new Error('Scope map fingerprint does not support non-finite numbers');
 		return JSON.stringify(value);
 	}
 	if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
@@ -174,7 +175,7 @@ function stableSerialize(value: unknown): string {
 			.map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`);
 		return `{${fields.join(',')}}`;
 	}
-	throw new Error(`scope map 指纹不支持 ${typeof value}`);
+	throw new Error(`Scope map fingerprint does not support ${typeof value}`);
 }
 
 function normalizeId(value: string): string {
@@ -223,7 +224,7 @@ function addCandidate(
 function normalizedTimestamp(value: string): string {
 	const timestamp = Date.parse(value);
 	if (!value.trim() || !Number.isFinite(timestamp)) {
-		throw new Error('scope map generatedAt 必须是有效时间戳');
+		throw new Error('Scope map generatedAt must be a valid timestamp');
 	}
 	return new Date(timestamp).toISOString();
 }
@@ -231,18 +232,18 @@ function normalizedTimestamp(value: string): string {
 function validateInventory(items: readonly LegacyMemoryInventoryItem[]): void {
 	const identities = new Set<string>();
 	for (const item of items) {
-		if (!item.legacyIdentity.trim()) throw new Error('legacyIdentity 不能为空');
-		if (!item.slotKey.trim()) throw new Error(`${item.legacyIdentity} 的 slotKey 不能为空`);
+		if (!item.legacyIdentity.trim()) throw new Error('legacyIdentity must not be empty');
+		if (!item.slotKey.trim()) throw new Error(`${item.legacyIdentity} slotKey must not be empty`);
 		if (identities.has(item.legacyIdentity)) {
-			throw new Error(`legacyIdentity 重复：${item.legacyIdentity}`);
+			throw new Error(`Duplicate legacyIdentity: ${item.legacyIdentity}`);
 		}
 		identities.add(item.legacyIdentity);
 		const calculated = sha256(item.content);
 		if (calculated !== item.contentHash.toLowerCase()) {
-			throw new Error(`${item.legacyIdentity} 的 contentHash 与内容不匹配`);
+			throw new Error(`${item.legacyIdentity} contentHash does not match its content`);
 		}
 		if (item.source !== 'preference' && item.source !== 'correction') {
-			throw new Error(`${item.legacyIdentity} 的 source 非法`);
+			throw new Error(`${item.legacyIdentity} has an invalid source`);
 		}
 	}
 }
@@ -259,9 +260,9 @@ function validateProjects(projects: readonly ScopeMapProject[]): ScopeMapProject
 			(a, b) => stableCompare(normalizeId(a.id), normalizeId(b.id)) || stableCompare(a.id, b.id),
 		)
 		.map((project) => {
-			if (!project.id) throw new Error('项目 id 不能为空');
+			if (!project.id) throw new Error('Project id must not be empty');
 			const normalized = normalizeId(project.id);
-			if (ids.has(normalized)) throw new Error(`项目 id 重复：${project.id}`);
+			if (ids.has(normalized)) throw new Error(`Duplicate project id: ${project.id}`);
 			ids.add(normalized);
 			return project;
 		});
@@ -274,7 +275,7 @@ function uniqueSorted(values: readonly string[]): string[] {
 function previewLength(context: V4ScopeMapFingerprintContext): number {
 	const value = context.contentPreviewLength ?? 160;
 	if (!Number.isInteger(value) || value < 20 || value > 1000) {
-		throw new Error('contentPreviewLength 必须是 20–1000 的整数');
+		throw new Error('contentPreviewLength must be an integer from 20 to 1000');
 	}
 	return value;
 }
@@ -434,7 +435,7 @@ function explicitScopedCandidate(
 			candidates,
 			{ type: prefix, key: id },
 			score,
-			`${prefix} 前缀与已知标识 ${id} 唯一匹配`,
+			`${prefix} prefix uniquely matches known identifier ${id}`,
 		);
 	}
 }
@@ -453,24 +454,49 @@ function projectCandidates(
 		const names = [project.id, ...(project.aliases ?? [])].map(normalizeId);
 		const projectScope: MemoryScope = { type: 'project', key: project.id };
 		if (names.some((name) => slotTail === name)) {
-			addCandidate(candidates, projectScope, 100, `槽位后缀精确匹配项目 ${project.id}`);
+			addCandidate(
+				candidates,
+				projectScope,
+				100,
+				`Slot suffix exactly matches project ${project.id}`,
+			);
 		}
 		if (names.some((name) => hasPrefixBoundary(slotTail, name))) {
-			addCandidate(candidates, projectScope, 96, `槽位后缀以项目标识 ${project.id} 开头`);
+			addCandidate(
+				candidates,
+				projectScope,
+				96,
+				`Slot suffix starts with project identifier ${project.id}`,
+			);
 		}
 		const nameTokens = names.flatMap(identifierTokens).filter((token) => token.length >= 3);
 		if (tailTokens.some((token) => nameTokens.includes(token))) {
-			addCandidate(candidates, projectScope, 82, `槽位标识与项目 ${project.id} 共享稳定标识`);
+			addCandidate(
+				candidates,
+				projectScope,
+				82,
+				`Slot identifier shares a stable identifier with project ${project.id}`,
+			);
 		}
 		if (
 			(project.paths ?? []).some((path) =>
 				relatedFiles.some((related) => related === path || related.startsWith(`${path}/`)),
 			)
 		) {
-			addCandidate(candidates, projectScope, 98, `related_files 唯一落在项目 ${project.id}`);
+			addCandidate(
+				candidates,
+				projectScope,
+				98,
+				`related_files uniquely belongs to project ${project.id}`,
+			);
 		}
 		if (names.some((name) => name.length >= 3 && normalizedContent.includes(name))) {
-			addCandidate(candidates, projectScope, 78, `内容提到项目标识 ${project.id}`);
+			addCandidate(
+				candidates,
+				projectScope,
+				78,
+				`Content mentions project identifier ${project.id}`,
+			);
 		}
 	}
 }
@@ -494,7 +520,7 @@ function repositoryCandidates(
 				candidates,
 				{ type: 'repository', key: id },
 				86,
-				`槽位包含 repository 标识 ${id}`,
+				`Slot contains repository identifier ${id}`,
 			);
 		}
 		if (normalizedId.length >= 3 && contentTokens.includes(normalizedId)) {
@@ -502,7 +528,7 @@ function repositoryCandidates(
 				candidates,
 				{ type: 'repository', key: id },
 				84,
-				`内容提到 repository 标识 ${id}`,
+				`Content mentions repository identifier ${id}`,
 			);
 		}
 		for (const rawRoot of bindings[id] ?? []) {
@@ -513,7 +539,7 @@ function repositoryCandidates(
 					candidates,
 					{ type: 'repository', key: id },
 					94,
-					`related_files 唯一落在 repository ${id} 的绑定根目录`,
+					`related_files uniquely belongs to a bound root of repository ${id}`,
 				);
 			}
 			if (content.includes(root)) {
@@ -521,7 +547,7 @@ function repositoryCandidates(
 					candidates,
 					{ type: 'repository', key: id },
 					90,
-					`内容包含 repository ${id} 的绑定根目录`,
+					`Content contains a bound root of repository ${id}`,
 				);
 			}
 		}
@@ -540,7 +566,12 @@ function toolCandidates(
 		const id = rawId.trim();
 		const normalized = normalizeId(id);
 		if (normalized.length < 3 || !contentTokens.includes(normalized)) continue;
-		addCandidate(candidates, { type: 'tool', key: id }, 84, `内容提到工具标识 ${id}`);
+		addCandidate(
+			candidates,
+			{ type: 'tool', key: id },
+			84,
+			`Content mentions tool identifier ${id}`,
+		);
 	}
 }
 
@@ -559,16 +590,17 @@ function inferScope(
 		return {
 			scope: { type: 'global', key: '' },
 			confirmed: true,
-			reason: '槽位属于已核验的全局规则集合',
-			candidates: [{ scope: { type: 'global', key: '' }, reason: '已核验全局槽位' }],
+			reason: 'Slot belongs to the verified global rule set',
+			candidates: [{ scope: { type: 'global', key: '' }, reason: 'Verified global slot' }],
 		};
 	}
 	if (RETIRED_PROFILE_SLOTS.has(normalizedSlot) || RETIRED_EVENT_SLOTS.has(normalizedSlot)) {
 		return {
 			scope: { type: 'global', key: '' },
 			confirmed: true,
-			reason: '这是已知的系统级退役槽位，归档后不进入有效上下文',
-			candidates: [{ scope: { type: 'global', key: '' }, reason: '已知系统退役槽位' }],
+			reason:
+				'This is a known retired system slot and is excluded from active context after archival',
+			candidates: [{ scope: { type: 'global', key: '' }, reason: 'Known retired system slot' }],
 		};
 	}
 
@@ -583,7 +615,7 @@ function inferScope(
 			ranked,
 			{ type: 'file', key: item.relatedFiles[0] ?? REVIEW_REQUIRED_SCOPE_KEY },
 			40,
-			'仅有一个 related_file，可作为人工复核候选，但不足以自动确认作用域',
+			'Only one related_file is available; it is a manual-review candidate but insufficient for automatic scope confirmation',
 		);
 	}
 
@@ -595,18 +627,18 @@ function inferScope(
 		return {
 			scope: { type: 'file', key: REVIEW_REQUIRED_SCOPE_KEY },
 			confirmed: false,
-			reason: '未找到可靠作用域证据；未默认写入 global',
+			reason: 'No reliable scope evidence found; global was not selected by default',
 			candidates: [],
 		};
 	}
 	const best = ordered[0];
-	if (!best) throw new Error('作用域候选排序失败');
+	if (!best) throw new Error('Failed to rank scope candidates');
 	const tied = ordered.filter((candidate) => candidate.score === best.score);
 	if (best.score < 80) {
 		return {
 			scope: best.scope,
 			confirmed: false,
-			reason: `${best.reason}，证据不足，需人工确认`,
+			reason: `${best.reason}; evidence is insufficient and requires manual confirmation`,
 			candidates: publicCandidates,
 		};
 	}
@@ -614,7 +646,7 @@ function inferScope(
 		return {
 			scope: best.scope,
 			confirmed: false,
-			reason: `存在 ${tied.length} 个同等强度的作用域候选，需人工消歧`,
+			reason: `${tied.length} equally strong scope candidates require manual disambiguation`,
 			candidates: publicCandidates,
 		};
 	}
@@ -630,16 +662,28 @@ function inferKind(item: LegacyMemoryInventoryItem): KindInference {
 	const slot = normalizeId(item.slotKey);
 	const content = item.content;
 	if (slot.startsWith('profile:')) {
-		return { itemKind: 'profile', confirmed: true, reason: 'profile 槽位确定为画像条目' };
+		return {
+			itemKind: 'profile',
+			confirmed: true,
+			reason: 'profile slot identifies a profile item',
+		};
 	}
 	if (slot.startsWith('event:') || slot.startsWith('archive:')) {
-		return { itemKind: 'event', confirmed: true, reason: '事件/归档槽位确定为 event' };
+		return { itemKind: 'event', confirmed: true, reason: 'Event/archive slot identifies an event' };
 	}
 	if (slot === 'workflow:memory-protocol') {
-		return { itemKind: 'event', confirmed: true, reason: '已被替代的协议槽位按历史 event 归档' };
+		return {
+			itemKind: 'event',
+			confirmed: true,
+			reason: 'Superseded protocol slot is archived as a historical event',
+		};
 	}
 	if (slot.startsWith('project:')) {
-		return { itemKind: 'decision', confirmed: true, reason: 'project 槽位确定为项目决策' };
+		return {
+			itemKind: 'decision',
+			confirmed: true,
+			reason: 'project slot identifies a project decision',
+		};
 	}
 	if (
 		slot.startsWith('workflow:') ||
@@ -648,18 +692,34 @@ function inferKind(item: LegacyMemoryInventoryItem): KindInference {
 		slot.startsWith('content:') ||
 		slot.startsWith('global:')
 	) {
-		return { itemKind: 'rule', confirmed: true, reason: '规则型槽位前缀确定为 rule' };
+		return {
+			itemKind: 'rule',
+			confirmed: true,
+			reason: 'Rule-oriented slot prefix identifies a rule',
+		};
 	}
 	const normative =
 		/必须|禁止|不得|不用|不要|只需(?:要)?|一律|应该|应当|优先|默认|务必|\bmust\b|\bnever\b|\balways\b|\bshould\b|\bdefault\b|\bprefer\b/i;
 	if (normative.test(content)) {
-		return { itemKind: 'rule', confirmed: true, reason: '内容包含明确约束词，确定为 rule' };
+		return {
+			itemKind: 'rule',
+			confirmed: true,
+			reason: 'Content contains explicit constraint terms and identifies a rule',
+		};
 	}
 	const factual = /路径|目录|源码|位于|\bpath\b|\bdirectory\b|\brepository\b|\bsource\b/i;
 	if ((slot.startsWith('tool:') || slot.startsWith('repository:')) && factual.test(content)) {
-		return { itemKind: 'fact', confirmed: true, reason: '工具/仓库槽位记录路径类事实' };
+		return {
+			itemKind: 'fact',
+			confirmed: true,
+			reason: 'Tool/repository slot records a path-related fact',
+		};
 	}
-	return { itemKind: 'fact', confirmed: false, reason: '无法可靠区分 fact、decision 或 rule' };
+	return {
+		itemKind: 'fact',
+		confirmed: false,
+		reason: 'Unable to distinguish reliably between fact, decision, and rule',
+	};
 }
 
 function inferStatus(
@@ -682,27 +742,31 @@ function inferStatus(
 		return {
 			status: 'archived',
 			confirmed: true,
-			reason: 'V4 event 必须归档',
+			reason: 'V4 events must be archived',
 			archivedAt: generatedAt,
-			archiveReason: '旧事件在 V4 迁移时退出有效上下文',
+			archiveReason: 'Legacy event left active context during V4 migration',
 		};
 	}
 	if (item.status === 'archived') {
 		return {
 			status: 'archived',
 			confirmed: true,
-			reason: '沿用旧归档状态并补齐 V4 归档元数据',
+			reason: 'Preserve legacy archived status and add V4 archive metadata',
 			archivedAt: generatedAt,
-			archiveReason: '沿用迁移前归档状态',
+			archiveReason: 'Preserve pre-migration archived status',
 		};
 	}
 	if (item.status === 'active' || item.status === 'expired') {
-		return { status: item.status, confirmed: true, reason: `沿用旧状态 ${item.status}` };
+		return {
+			status: item.status,
+			confirmed: true,
+			reason: `Preserve legacy status ${item.status}`,
+		};
 	}
 	return {
 		status: 'active',
 		confirmed: false,
-		reason: `旧状态 ${item.status} 无法自动映射，暂列 active 等待确认`,
+		reason: `Legacy status ${item.status} cannot be mapped automatically; temporarily set to active pending confirmation`,
 	};
 }
 
@@ -763,7 +827,7 @@ export function generateV4ScopeMap(
 			const policy = mappingPolicy(kind.itemKind, scope.scope);
 			const confirmed = scope.confirmed && kind.confirmed && status.confirmed;
 			const reasons = [scope.reason, kind.reason, status.reason];
-			if (!confirmed) reasons.push('此条目必须人工确认后才能迁移');
+			if (!confirmed) reasons.push('This item requires manual confirmation before migration');
 			return {
 				legacyIdentity: item.legacyIdentity,
 				contentHash: item.contentHash.toLowerCase(),
@@ -779,7 +843,7 @@ export function generateV4ScopeMap(
 				relatedFiles: [...item.relatedFiles],
 				updatedAt: item.updatedAt,
 				confirmed,
-				suggestionReason: reasons.join('；'),
+				suggestionReason: reasons.join('; '),
 				contentPreview: contentPreview(item.content, effectivePreviewLength),
 				scopeCandidates: scope.candidates,
 			};

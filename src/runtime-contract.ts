@@ -58,7 +58,9 @@ export class RuntimeContractError extends Error {
 	readonly issues: string[];
 
 	constructor(issues: string[]) {
-		super(`LifeOS runtime contract 校验失败：\n${issues.map((issue) => `- ${issue}`).join('\n')}`);
+		super(
+			`LifeOS runtime contract validation failed:\n${issues.map((issue) => `- ${issue}`).join('\n')}`,
+		);
 		this.name = 'RuntimeContractError';
 		this.issues = issues;
 	}
@@ -88,7 +90,7 @@ export function runtimePackageSha256(): string {
 	const files = ['package.json', 'bin', 'dist', 'assets']
 		.flatMap((entry) => packageFiles(root, join(root, entry)))
 		.sort();
-	if (!files.includes('package.json')) throw new Error('无法定位 LifeOS package.json');
+	if (!files.includes('package.json')) throw new Error('Unable to locate LifeOS package.json');
 	const hash = createHash('sha256');
 	for (const file of files) {
 		const content = readFileSync(join(root, file));
@@ -121,32 +123,32 @@ function readReceipt(
 ): RuntimeReceipt | undefined {
 	const path = receiptPath(vaultRoot, config);
 	if (!existsSync(path)) {
-		issues.push(`缺少 ${RUNTIME_RECEIPT_FILENAME}`);
+		issues.push(`Missing ${RUNTIME_RECEIPT_FILENAME}`);
 		return undefined;
 	}
 	try {
 		const stat = lstatSync(path);
 		if (stat.isSymbolicLink() || !stat.isFile()) {
-			issues.push('runtime receipt 必须是 Vault 内普通文件');
+			issues.push('Runtime receipt must be a regular file inside the Vault');
 			return undefined;
 		}
 		const value = JSON.parse(readFileSync(path, 'utf-8')) as RuntimeReceipt;
 		if (value.contract_version !== CONTRACT_VERSION) {
-			issues.push('receipt contract_version 不是 2');
+			issues.push('Receipt contract_version is not 2');
 		}
 		if (value.schema_version !== RUNTIME_SCHEMA_VERSION) {
-			issues.push('receipt schema_version 不是 5');
+			issues.push('Receipt schema_version is not 5');
 		}
 		if (value.kind !== 'fresh-install' && value.kind !== 'upgrade') {
-			issues.push('receipt kind 非法');
+			issues.push('Receipt kind is invalid');
 		}
-		if (value.state !== 'opened') issues.push('receipt 尚未 opened');
+		if (value.state !== 'opened') issues.push('Receipt is not opened');
 		if (!/^[a-f0-9]{64}$/.test(value.package_sha256)) {
-			issues.push('receipt package_sha256 非法');
+			issues.push('Receipt package_sha256 is invalid');
 		}
 		return value;
 	} catch {
-		issues.push('runtime receipt 不是有效 JSON');
+		issues.push('Runtime receipt is not valid JSON');
 		return undefined;
 	}
 }
@@ -159,11 +161,11 @@ function checkJournal(
 ): void {
 	if (receipt.kind !== 'upgrade') return;
 	if (!receipt.journal_path || !isAbsolute(receipt.journal_path)) {
-		issues.push('upgrade receipt 缺少绝对 journal_path');
+		issues.push('Upgrade receipt is missing an absolute journal_path');
 		return;
 	}
 	if (!receipt.cutover_id || !isValidCutoverId(receipt.cutover_id)) {
-		issues.push('upgrade receipt 的 cutover_id 非法');
+		issues.push('Upgrade receipt cutover_id is invalid');
 		return;
 	}
 	try {
@@ -171,16 +173,16 @@ function checkJournal(
 		const expectedPath = join(cutoverRoot(root), receipt.cutover_id, 'journal.json');
 		const requestedPath = resolve(receipt.journal_path);
 		if (requestedPath !== expectedPath) {
-			issues.push('cutover journal 不在受控目录');
+			issues.push('Cutover journal is outside the controlled directory');
 			return;
 		}
 		const stat = lstatSync(requestedPath);
 		if (stat.isSymbolicLink() || !stat.isFile()) {
-			issues.push('cutover journal 必须是普通文件');
+			issues.push('Cutover journal must be a regular file');
 			return;
 		}
 		if (realpathSync.native(requestedPath) !== expectedPath) {
-			issues.push('cutover journal 路径经过符号链接');
+			issues.push('Cutover journal path traverses a symbolic link');
 			return;
 		}
 		const journal = JSON.parse(readFileSync(receipt.journal_path, 'utf-8')) as {
@@ -195,42 +197,42 @@ function checkJournal(
 			backup_path?: string;
 		};
 		if (journal.state !== expectedState) {
-			issues.push(`cutover journal 状态不是 ${expectedState}`);
+			issues.push(`Cutover journal state is not ${expectedState}`);
 		}
 		if (journal.contract_version !== CONTRACT_VERSION) {
-			issues.push('cutover journal contract_version 不匹配');
+			issues.push('Cutover journal contract_version does not match');
 		}
 		if (journal.schema_version !== RUNTIME_SCHEMA_VERSION) {
-			issues.push('cutover journal schema_version 不匹配');
+			issues.push('Cutover journal schema_version does not match');
 		}
 		if (journal.package_sha256 !== receipt.package_sha256) {
-			issues.push('cutover journal package_sha256 不匹配');
+			issues.push('Cutover journal package_sha256 does not match');
 		}
 		if (journal.cutover_id !== receipt.cutover_id) {
-			issues.push('cutover journal cutover_id 不匹配');
+			issues.push('Cutover journal cutover_id does not match');
 		}
 		if (!journal.vault_root || canonicalVaultRoot(journal.vault_root) !== root) {
-			issues.push('cutover journal vault_root 不匹配');
+			issues.push('Cutover journal vault_root does not match');
 		}
 		if (journal.to_version !== receipt.runtime_version) {
-			issues.push('cutover journal to_version 不匹配');
+			issues.push('Cutover journal to_version does not match');
 		}
 		if (!/^[a-f0-9]{64}$/.test(journal.backup_sha256 ?? '')) {
-			issues.push('cutover journal backup_sha256 非法');
+			issues.push('Cutover journal backup_sha256 is invalid');
 		}
 		const expectedBackup = join(dirname(expectedPath), 'vault');
 		if (resolve(journal.backup_path ?? '') !== expectedBackup) {
-			issues.push('cutover journal backup_path 不匹配');
+			issues.push('Cutover journal backup_path does not match');
 		} else {
 			const backupStat = lstatSync(expectedBackup);
 			if (backupStat.isSymbolicLink() || !backupStat.isDirectory()) {
-				issues.push('cutover backup 不是普通目录');
+				issues.push('Cutover backup is not a regular directory');
 			} else if (realpathSync.native(expectedBackup) !== expectedBackup) {
-				issues.push('cutover backup 路径经过符号链接');
+				issues.push('Cutover backup path traverses a symbolic link');
 			}
 		}
 	} catch {
-		issues.push('cutover journal 缺失或不可读');
+		issues.push('Cutover journal is missing or unreadable');
 	}
 }
 
@@ -243,17 +245,17 @@ function checkDb(db: Database.Database | undefined, dbPath: string, issues: stri
 			target = owned;
 		}
 		if (!target) {
-			issues.push('数据库文件缺失；请运行 lifeos init 或 lifeos upgrade');
+			issues.push('Database file is missing; run lifeos init or lifeos upgrade');
 			return;
 		}
 		const rows = target.prepare('SELECT version FROM schema_version').all() as Array<{
 			version?: number;
 		}>;
 		if (rows.length !== 1 || rows[0]?.version !== RUNTIME_SCHEMA_VERSION) {
-			issues.push(`数据库 Schema 必须为 5，当前为 ${rows[0]?.version ?? 'unknown'}`);
+			issues.push(`Database schema must be 5; found ${rows[0]?.version ?? 'unknown'}`);
 		}
 	} catch {
-		issues.push('无法读取数据库 Schema 版本');
+		issues.push('Unable to read the database schema version');
 	} finally {
 		owned?.close();
 	}
@@ -267,30 +269,30 @@ function checkManagedAssets(
 	const records = config.managed_assets ?? {};
 	for (const expected of expectedManagedAssetPaths(config)) {
 		if (!Object.prototype.hasOwnProperty.call(records, expected)) {
-			issues.push(`managed asset 清单缺少：${expected}`);
+			issues.push(`Managed asset manifest is missing: ${expected}`);
 		}
 	}
 	for (const [assetPath, record] of Object.entries(records)) {
 		let fullPath = safeAssetPath(vaultRoot, assetPath);
 		if (!fullPath) {
-			issues.push(`managed asset 路径非法：${assetPath}`);
+			issues.push(`Managed asset path is invalid: ${assetPath}`);
 			continue;
 		}
 		try {
 			fullPath = assertVaultPathSafe(vaultRoot, fullPath);
 		} catch {
-			issues.push(`managed asset 路径经过符号链接：${assetPath}`);
+			issues.push(`Managed asset path traverses a symbolic link: ${assetPath}`);
 			continue;
 		}
 		if (!existsSync(fullPath)) {
-			issues.push(`managed asset 缺失：${assetPath}`);
+			issues.push(`Managed asset is missing: ${assetPath}`);
 			continue;
 		}
 		if (sha256(readFileSync(fullPath)) !== record.sha256) {
-			issues.push(`managed asset 哈希不匹配：${assetPath}`);
+			issues.push(`Managed asset hash does not match: ${assetPath}`);
 		}
 		if (config.installed_versions?.assets && record.version !== config.installed_versions.assets) {
-			issues.push(`managed asset 版本不匹配：${assetPath}`);
+			issues.push(`Managed asset version does not match: ${assetPath}`);
 		}
 	}
 }
@@ -350,54 +352,56 @@ export function validateRuntimeContract(options: RuntimeContractOptions): Runtim
 		vaultRoot = canonicalVaultRoot(options.vaultRoot);
 		assertVaultPathSafe(vaultRoot, join(vaultRoot, 'lifeos.yaml'));
 	} catch (error) {
-		issues.push(error instanceof Error ? error.message : 'Vault 路径不安全');
+		issues.push(error instanceof Error ? error.message : 'Vault path is unsafe');
 		return { ok: false, issues };
 	}
 	try {
 		const lock = readCutoverLock(vaultRoot);
 		if (lock && !options.allowActiveCutover) {
-			issues.push(`cutover 写闸已关闭（pid=${lock.pid}）`);
+			issues.push(`Cutover write gate is closed (pid=${lock.pid})`);
 		}
 	} catch (error) {
-		issues.push(error instanceof Error ? error.message : 'cutover lock 无法读取');
+		issues.push(error instanceof Error ? error.message : 'Unable to read cutover lock');
 	}
 	let config: VaultConfig;
 	try {
 		config = options.config ?? resolveConfig(vaultRoot);
 		if (canonicalVaultRoot(config.vaultRoot) !== vaultRoot) {
-			issues.push('显式配置快照不属于当前 Vault');
+			issues.push('Explicit configuration snapshot does not belong to the current Vault');
 			return { ok: false, issues };
 		}
 	} catch (error) {
-		issues.push(error instanceof Error ? error.message : 'lifeos.yaml 无效');
+		issues.push(error instanceof Error ? error.message : 'lifeos.yaml is invalid');
 		return { ok: false, issues };
 	}
 	const raw = config.rawConfig;
 	if (raw.memory.contract_version !== CONTRACT_VERSION) {
-		issues.push('memory.contract_version 必须为 2');
+		issues.push('memory.contract_version must be 2');
 	}
 	const receipt = readReceipt(vaultRoot, config, issues);
 	if (receipt) {
 		try {
 			if (receipt.package_sha256 !== runtimePackageSha256()) {
-				issues.push('receipt package_sha256 与当前运行制品不一致');
+				issues.push('Receipt package_sha256 does not match the current runtime artifact');
 			}
 		} catch (error) {
-			issues.push(error instanceof Error ? error.message : '无法计算运行制品哈希');
+			issues.push(
+				error instanceof Error ? error.message : 'Unable to calculate runtime artifact hash',
+			);
 		}
 		if (options.runtimeVersion && receipt.runtime_version !== options.runtimeVersion) {
 			issues.push(
-				`receipt runtime_version ${receipt.runtime_version} 与运行版本 ${options.runtimeVersion} 不一致`,
+				`Receipt runtime_version ${receipt.runtime_version} does not match runtime version ${options.runtimeVersion}`,
 			);
 		}
 		checkJournal(receipt, vaultRoot, options.expectedJournalState ?? 'opened', issues);
 	}
 	if (options.runtimeVersion) {
 		if (raw.installed_versions?.cli !== options.runtimeVersion) {
-			issues.push('installed_versions.cli 与运行版本不一致');
+			issues.push('installed_versions.cli does not match the runtime version');
 		}
 		if (raw.installed_versions?.assets !== options.runtimeVersion) {
-			issues.push('installed_versions.assets 与运行版本不一致');
+			issues.push('installed_versions.assets does not match the runtime version');
 		}
 	}
 	checkDb(options.db, config.dbPath(), issues);

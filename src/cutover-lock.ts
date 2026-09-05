@@ -55,7 +55,7 @@ export function cutoverRoot(vaultRoot: string): string {
 		const stat = lstatIfPresent(path);
 		if (!stat) continue;
 		if (stat.isSymbolicLink() || !stat.isDirectory()) {
-			throw new Error(`cutover 目录不安全：${path}`);
+			throw new Error(`Cutover directory is unsafe: ${path}`);
 		}
 	}
 	return directory;
@@ -100,7 +100,7 @@ export function readCutoverLock(vaultRoot: string): CutoverLock | null {
 		}
 		return lock;
 	} catch {
-		throw new Error(`cutover lock 损坏：${path}`);
+		throw new Error(`Cutover lock is corrupted: ${path}`);
 	}
 }
 
@@ -118,12 +118,12 @@ function processIsAlive(pid: number): boolean {
 
 function readRecoveryClaim(path: string): RecoveryClaim {
 	const stat = lstatSync(path);
-	if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`恢复 claim 不安全：${path}`);
+	if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`Restore claim is unsafe: ${path}`);
 	let claim: RecoveryClaim;
 	try {
 		claim = JSON.parse(readFileSync(path, 'utf-8')) as RecoveryClaim;
 	} catch {
-		throw new Error(`恢复 claim 损坏：${path}`);
+		throw new Error(`Restore claim is corrupted: ${path}`);
 	}
 	if (
 		typeof claim.token !== 'string' ||
@@ -133,7 +133,7 @@ function readRecoveryClaim(path: string): RecoveryClaim {
 		typeof claim.created_at !== 'string' ||
 		!claim.created_at
 	) {
-		throw new Error(`恢复 claim 损坏：${path}`);
+		throw new Error(`Restore claim is corrupted: ${path}`);
 	}
 	return claim;
 }
@@ -152,10 +152,12 @@ function createRecoveryClaim(vaultRoot: string): RecoveryClaim {
 		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 		const observed = readRecoveryClaim(path);
 		if (processIsAlive(observed.pid)) {
-			throw new Error(`另一个恢复进程正在接管 cutover lock（pid=${observed.pid}）`);
+			throw new Error(
+				`Another restore process is taking over the cutover lock (pid=${observed.pid})`,
+			);
 		}
 		throw new Error(
-			`检测到上次恢复遗留的安全 claim：${path}；为避免并发覆盖，已保留现场并拒绝自动删除`,
+			`A safe claim left by a previous restore was detected: ${path}; it was preserved and not removed automatically to prevent concurrent overwrites`,
 		);
 	}
 	try {
@@ -171,7 +173,7 @@ function createRecoveryClaim(vaultRoot: string): RecoveryClaim {
 function assertRecoveryClaimOwner(vaultRoot: string, token: string): void {
 	const claim = readRecoveryClaim(recoveryClaimPath(vaultRoot));
 	if (claim.token !== token || claim.pid !== process.pid) {
-		throw new Error('cutover 恢复 claim 已被其他进程接管');
+		throw new Error('Cutover restore claim has been taken over by another process');
 	}
 }
 
@@ -206,7 +208,7 @@ export function assertNoActiveCutover(vaultRoot: string): void {
 	const lock = readCutoverLock(vaultRoot);
 	if (lock) {
 		throw new Error(
-			`LifeOS cutover 写闸已关闭（pid=${lock.pid}，${lock.created_at}）；请完成或恢复该切换`,
+			`LifeOS cutover write gate is closed (pid=${lock.pid}, ${lock.created_at}); complete or restore the cutover`,
 		);
 	}
 }
@@ -229,7 +231,7 @@ export function acquireCutoverLock(vaultRoot: string): CutoverLock {
 		if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
 			const existing = readCutoverLock(root);
 			throw new Error(
-				`已有未完成的 LifeOS cutover${existing ? `（pid=${existing.pid}）` : ''}；请先恢复`,
+				`An unfinished LifeOS cutover already exists${existing ? ` (pid=${existing.pid})` : ''}; restore it first`,
 			);
 		}
 		throw error;
@@ -249,7 +251,7 @@ export function acquireCutoverLock(vaultRoot: string): CutoverLock {
  * 或已绑定到同一 cutover 的锁。claim 文件把并发恢复串行化，替换期间 active.lock 始终存在。
  */
 export function claimCutoverLock(vaultRoot: string, cutoverId: string): CutoverLock {
-	if (!isValidCutoverId(cutoverId)) throw new Error('cutover id 非法');
+	if (!isValidCutoverId(cutoverId)) throw new Error('Invalid cutover ID');
 	const root = canonicalVaultLocation(vaultRoot);
 	const existing = readCutoverLock(root);
 	if (!existing) {
@@ -260,20 +262,20 @@ export function claimCutoverLock(vaultRoot: string, cutoverId: string): CutoverL
 	try {
 		assertRecoveryClaimOwner(root, claim.token);
 		const current = readCutoverLock(root);
-		if (!current) throw new Error('cutover lock 在恢复接管期间消失');
+		if (!current) throw new Error('Cutover lock disappeared during restore takeover');
 		if (current.token !== existing.token) {
-			throw new Error('cutover lock 在恢复接管前已被其他进程替换');
+			throw new Error('Cutover lock was replaced by another process before restore takeover');
 		}
 		if (processIsAlive(current.pid)) {
-			throw new Error(`cutover lock 仍由活动进程持有（pid=${current.pid}）`);
+			throw new Error(`Cutover lock is still held by an active process (pid=${current.pid})`);
 		}
 		if (current.cutover_id && current.cutover_id !== cutoverId) {
-			throw new Error(`当前写闸属于其他 cutover：${current.cutover_id}`);
+			throw new Error(`Current write gate belongs to another cutover: ${current.cutover_id}`);
 		}
 		assertRecoveryClaimOwner(root, claim.token);
 		const latest = readCutoverLock(root);
 		if (!latest || latest.token !== current.token) {
-			throw new Error('cutover lock 在恢复接管期间发生变化');
+			throw new Error('Cutover lock changed during restore takeover');
 		}
 		const updated: CutoverLock = {
 			token: randomUUID(),
@@ -286,7 +288,7 @@ export function claimCutoverLock(vaultRoot: string, cutoverId: string): CutoverL
 		assertRecoveryClaimOwner(root, claim.token);
 		const verified = readCutoverLock(root);
 		if (!verified || verified.token !== updated.token || verified.pid !== process.pid) {
-			throw new Error('cutover lock 恢复接管校验失败');
+			throw new Error('Cutover lock restore takeover verification failed');
 		}
 		return updated;
 	} finally {
@@ -295,12 +297,13 @@ export function claimCutoverLock(vaultRoot: string, cutoverId: string): CutoverL
 }
 
 export function bindCutoverLock(vaultRoot: string, token: string, cutoverId: string): CutoverLock {
-	if (!isValidCutoverId(cutoverId)) throw new Error('cutover id 非法');
+	if (!isValidCutoverId(cutoverId)) throw new Error('Invalid cutover ID');
 	const path = cutoverLockPath(vaultRoot);
 	const lock = readCutoverLock(vaultRoot);
-	if (!lock || lock.token !== token) throw new Error('拒绝绑定不属于当前切换的 cutover lock');
+	if (!lock || lock.token !== token)
+		throw new Error('Refusing to bind a cutover lock that does not belong to the current cutover');
 	if (lock.cutover_id && lock.cutover_id !== cutoverId) {
-		throw new Error('cutover lock 已绑定其他切换');
+		throw new Error('Cutover lock is already bound to another cutover');
 	}
 	const updated = { ...lock, cutover_id: cutoverId };
 	atomicLock(path, updated);
@@ -311,7 +314,10 @@ export function releaseCutoverLock(vaultRoot: string, token: string): void {
 	const path = cutoverLockPath(vaultRoot);
 	const lock = readCutoverLock(vaultRoot);
 	if (!lock) return;
-	if (lock.token !== token) throw new Error('拒绝释放不属于当前切换的 cutover lock');
+	if (lock.token !== token)
+		throw new Error(
+			'Refusing to release a cutover lock that does not belong to the current cutover',
+		);
 	const released = `${path}.released-${randomUUID()}`;
 	renameSync(path, released);
 	unlinkSync(released);

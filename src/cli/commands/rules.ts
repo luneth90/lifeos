@@ -29,13 +29,13 @@ function print(value: unknown): void {
 
 function requiredId(flags: Record<string, string | true>): number {
 	const id = Number(flags.id);
-	if (!Number.isInteger(id) || id <= 0) throw new Error('--id 必须是正整数');
+	if (!Number.isInteger(id) || id <= 0) throw new Error('--id must be a positive integer');
 	return id;
 }
 
 function parseScope(value: string): MemoryScope {
 	const separator = value.indexOf(':');
-	if (separator < 0) throw new Error('--scope 必须使用 type:key 格式');
+	if (separator < 0) throw new Error('--scope must use the type:key format');
 	return {
 		type: value.slice(0, separator) as ScopeType,
 		key: value.slice(separator + 1),
@@ -46,7 +46,7 @@ function refreshAuditView(db: Database.Database, vaultRoot: string): void {
 	try {
 		refreshUserprofile(db, vaultRoot);
 	} catch (error) {
-		console.warn('[lifeos] UserProfile 审计视图刷新失败：', error);
+		console.warn('[lifeos] Failed to refresh the UserProfile audit view:', error);
 	}
 }
 
@@ -67,7 +67,7 @@ async function createVerifiedPurgeBackup(
 	const backup = new Database(backupPath, { readonly: true, fileMustExist: true });
 	try {
 		if (backup.pragma('integrity_check', { simple: true }) !== 'ok') {
-			throw new Error('purge 数据库备份完整性校验失败');
+			throw new Error('Purge database backup failed its integrity check');
 		}
 		const item = backup.prepare('SELECT status FROM memory_items WHERE item_id = ?').get(itemId) as
 			| { status: string }
@@ -78,7 +78,9 @@ async function createVerifiedPurgeBackup(
 				.get(itemId) as { count: number }
 		).count;
 		if (item?.status !== 'archived' || eventCount !== expectedEvents) {
-			throw new Error('purge 数据库备份无法恢复目标投影及其完整历史');
+			throw new Error(
+				'Purge database backup cannot restore the target projection and full history',
+			);
 		}
 	} finally {
 		backup.close();
@@ -89,7 +91,7 @@ async function createVerifiedPurgeBackup(
 export default async function rules(args: string[]): Promise<unknown> {
 	const command = args[0] ?? 'list';
 	const commands = new Set(['list', 'audit', 'export', 'classify', 'archive', 'restore', 'purge']);
-	if (!commands.has(command)) throw new Error(`未知 rules 命令：${command}`);
+	if (!commands.has(command)) throw new Error(`Unknown rules command: ${command}`);
 	const { positionals, flags } = parseArgs(args.slice(1), {
 		id: {},
 		'item-id': {},
@@ -166,24 +168,27 @@ export default async function rules(args: string[]): Promise<unknown> {
 			return result;
 		}
 		if (command === 'purge') {
-			if (flags.id !== undefined) throw new Error('purge 需要 --item-id，不接受 --id');
+			if (flags.id !== undefined)
+				throw new Error('purge requires --item-id and does not accept --id');
 			const itemId = Number(flags['item-id']);
 			if (!Number.isInteger(itemId) || itemId <= 0) {
-				throw new Error('purge 需要 --item-id <正整数>');
+				throw new Error('purge requires --item-id <positive-integer>');
 			}
 			const confirmedItemId = Number(flags['confirm-item-id']);
 			if (!Number.isInteger(confirmedItemId) || confirmedItemId <= 0) {
-				throw new Error('purge 需要 --confirm-item-id <正整数>');
+				throw new Error('purge requires --confirm-item-id <positive-integer>');
 			}
-			if (itemId !== confirmedItemId) throw new Error('purge 确认 item id 必须完全一致');
+			if (itemId !== confirmedItemId)
+				throw new Error('Purge item ID confirmation must match exactly');
 			if (typeof flags.reason !== 'string' || !flags.reason.trim()) {
-				throw new Error('purge 需要非空 --reason');
+				throw new Error('purge requires a non-empty --reason');
 			}
 			const item = db.prepare('SELECT status FROM memory_items WHERE item_id = ?').get(itemId) as
 				| { status: string }
 				| undefined;
-			if (!item) throw new Error(`未找到 memory item：${itemId}`);
-			if (item.status !== 'archived') throw new Error('只允许永久清除已归档条目');
+			if (!item) throw new Error(`Memory item not found: ${itemId}`);
+			if (item.status !== 'archived')
+				throw new Error('Only archived items may be purged permanently');
 			const deletedEvents = (
 				db
 					.prepare('SELECT COUNT(*) AS count FROM memory_item_events WHERE item_id = ?')
@@ -206,18 +211,20 @@ export default async function rules(args: string[]): Promise<unknown> {
 						.get(itemId) as { count: number }
 				).count;
 				if (current?.status !== 'archived' || currentEvents !== deletedEvents) {
-					throw new Error('purge 备份后目标投影或历史发生变化，已中止删除');
+					throw new Error(
+						'Target projection or history changed after the purge backup; deletion aborted',
+					);
 				}
 				const deletedProjection = db
 					.prepare("DELETE FROM memory_items WHERE item_id = ? AND status = 'archived'")
 					.run(itemId).changes;
-				if (deletedProjection !== 1) throw new Error('purge 投影删除数量异常');
+				if (deletedProjection !== 1) throw new Error('Unexpected purge projection deletion count');
 				const remainingEvents = (
 					db
 						.prepare('SELECT COUNT(*) AS count FROM memory_item_events WHERE item_id = ?')
 						.get(itemId) as { count: number }
 				).count;
-				if (remainingEvents !== 0) throw new Error('purge 事件删除数量异常');
+				if (remainingEvents !== 0) throw new Error('Unexpected purge event deletion count');
 				return deletedProjection;
 			});
 			const deletedProjection = purge.immediate();
@@ -239,7 +246,7 @@ export default async function rules(args: string[]): Promise<unknown> {
 			const itemKind = typeof flags.kind === 'string' ? (flags.kind as MemoryItemKind) : undefined;
 			const slotKey = typeof flags['slot-key'] === 'string' ? flags['slot-key'] : undefined;
 			if (!scope && !itemKind && !slotKey) {
-				throw new Error('classify 至少需要 scope、kind 或 slot-key 中的一项');
+				throw new Error('classify requires at least one of scope, kind, or slot-key');
 			}
 			if (scope) {
 				const resolution = resolveMemoryScopes(db, [scope], {
@@ -248,7 +255,7 @@ export default async function rules(args: string[]): Promise<unknown> {
 					requireRepositoryBinding: true,
 				});
 				if (resolution.unresolvedScopes.length > 0 || !resolution.resolvedScopes[0]) {
-					throw new Error(`无法解析目标 scope：${scope.type}:${scope.key}`);
+					throw new Error(`Unable to resolve target scope: ${scope.type}:${scope.key}`);
 				}
 				scope = resolution.resolvedScopes[0];
 			}
@@ -267,7 +274,7 @@ export default async function rules(args: string[]): Promise<unknown> {
 		}
 		if (command === 'archive') {
 			if (typeof flags.reason !== 'string' || !flags.reason.trim()) {
-				throw new Error('archive 需要 --reason');
+				throw new Error('archive requires --reason');
 			}
 			const result = archiveMemoryItem(db, {
 				itemId,
@@ -290,7 +297,7 @@ export default async function rules(args: string[]): Promise<unknown> {
 			print(result);
 			return result;
 		}
-		throw new Error(`未实现 rules 命令：${command}`);
+		throw new Error(`Rules command is not implemented: ${command}`);
 	} finally {
 		db.close();
 	}

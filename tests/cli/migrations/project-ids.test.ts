@@ -183,7 +183,7 @@ describe('项目 ID 自动配置', () => {
 		const plan = planProjectIds(root, config);
 		writeFileSync(second, '---\ntitle: Changed\ntype: project\n---\n', 'utf8');
 
-		expect(() => applyProjectIdPlan(plan)).toThrow(/发生变化/);
+		expect(() => applyProjectIdPlan(plan)).toThrow(/changed after the id plan/);
 		expect(readFileSync(first, 'utf8')).toBe(originalFirst);
 	});
 
@@ -191,7 +191,7 @@ describe('项目 ID 自动配置', () => {
 		const duplicate = fixture();
 		writeProject(duplicate.projects, 'A.md', '---\ntype: project\nid: same\n---\n');
 		writeProject(duplicate.projects, 'B.md', '---\ntype: project\nid: same\n---\n');
-		expect(() => planProjectIds(duplicate.root, duplicate.config)).toThrow(/项目 id 重复/);
+		expect(() => planProjectIds(duplicate.root, duplicate.config)).toThrow(/Duplicate project id/);
 
 		const placeholder = fixture();
 		writeProject(
@@ -199,25 +199,25 @@ describe('项目 ID 自动配置', () => {
 			'A.md',
 			'---\ntype: project\nid: project-placeholder\n---\n',
 		);
-		expect(() => planProjectIds(placeholder.root, placeholder.config)).toThrow(/占位 id/);
+		expect(() => planProjectIds(placeholder.root, placeholder.config)).toThrow(/placeholder id/);
 
 		const invalid = fixture();
 		writeProject(invalid.projects, 'A.md', '---\ntype: project\nid: Upper_Case\n---\n');
-		expect(() => planProjectIds(invalid.root, invalid.config)).toThrow(/小写 ASCII/);
+		expect(() => planProjectIds(invalid.root, invalid.config)).toThrow(/lowercase ASCII/);
 	});
 
 	it('拒绝未闭合、不可解析和非对象 frontmatter', () => {
 		const unclosed = fixture();
 		writeProject(unclosed.projects, 'A.md', '---\ntype: project\n');
-		expect(() => planProjectIds(unclosed.root, unclosed.config)).toThrow(/未正确闭合/);
+		expect(() => planProjectIds(unclosed.root, unclosed.config)).toThrow(/not closed correctly/);
 
 		const invalidYaml = fixture();
 		writeProject(invalidYaml.projects, 'A.md', '---\ntype: [project\n---\n');
-		expect(() => planProjectIds(invalidYaml.root, invalidYaml.config)).toThrow(/YAML 非法/);
+		expect(() => planProjectIds(invalidYaml.root, invalidYaml.config)).toThrow(/invalid YAML/);
 
 		const scalar = fixture();
 		writeProject(scalar.projects, 'A.md', '---\nproject\n---\n');
-		expect(() => planProjectIds(scalar.root, scalar.config)).toThrow(/必须是 YAML 对象/);
+		expect(() => planProjectIds(scalar.root, scalar.config)).toThrow(/must be a YAML object/);
 	});
 
 	it.skipIf(process.platform === 'win32')('拒绝项目树内的符号链接', () => {
@@ -226,7 +226,7 @@ describe('项目 ID 自动配置', () => {
 		writeFileSync(outside, '---\ntype: project\n---\n', 'utf8');
 		symlinkSync(outside, join(projects, 'linked.md'));
 
-		expect(() => planProjectIds(root, config)).toThrow(/符号链接/);
+		expect(() => planProjectIds(root, config)).toThrow(/symbolic link/);
 	});
 
 	it('路径哈希基于 Vault 相对路径', () => {

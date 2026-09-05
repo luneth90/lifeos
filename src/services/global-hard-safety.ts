@@ -163,25 +163,25 @@ export function inspectGlobalHardSafety(
 
 export function describeGlobalHardSafety(inspection: GlobalHardSafetyInspection): string {
 	const metrics = [
-		`条目 ${inspection.count}/${MAX_ACTIVE_GLOBAL_HARD_RULES}`,
+		`items ${inspection.count}/${MAX_ACTIVE_GLOBAL_HARD_RULES}`,
 		inspection.maxItemTokens === null
 			? null
-			: `最大单条 ${inspection.maxItemTokens}/${MAX_GLOBAL_HARD_ITEM_TOKENS} tokens`,
-		`最大单条 ${inspection.maxItemBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes`,
+			: `largest item ${inspection.maxItemTokens}/${MAX_GLOBAL_HARD_ITEM_TOKENS} tokens`,
+		`largest item ${inspection.maxItemBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes`,
 		inspection.totalTokens === null
 			? null
-			: `合计 ${inspection.totalTokens}/${MAX_GLOBAL_HARD_TOTAL_TOKENS} tokens`,
-		`合计 ${inspection.totalBytes}/${MAX_GLOBAL_HARD_TOTAL_PAYLOAD_BYTES} bytes`,
+			: `total ${inspection.totalTokens}/${MAX_GLOBAL_HARD_TOTAL_TOKENS} tokens`,
+		`total ${inspection.totalBytes}/${MAX_GLOBAL_HARD_TOTAL_PAYLOAD_BYTES} bytes`,
 	].filter((item): item is string => item !== null);
 	const offenders = inspection.offenders.length
-		? `；候选 item_id：${inspection.offenders
+		? `; candidate item_id: ${inspection.offenders
 				.map(
 					(item) =>
 						`${item.itemId}(${item.slotKey}, ${item.payloadBytes} bytes${item.tokens === undefined ? '' : `, ${item.tokens} tokens`})`,
 				)
-				.join('、')}`
+				.join(', ')}`
 		: '';
-	return `${metrics.join('；')}${offenders}`;
+	return `${metrics.join('; ')}${offenders}`;
 }
 
 export class GlobalHardRuleLimitError extends Error {
@@ -207,7 +207,7 @@ export function assertGlobalHardItemSafety(input: {
 		2;
 	if (payloadBytes > MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES) {
 		throw new GlobalHardRuleLimitError(
-			`全局 hard 规则触发单条运行时安全上限：tokens 未计算，${payloadBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes。本次写入已拒绝，数据库未发生变更。`,
+			`Global hard rule exceeds the per-item runtime safety limit: tokens not calculated, ${payloadBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes. The write was rejected and the database was not changed.`,
 		);
 	}
 	const tokens = estimateTokens(formatRule(input.slotKey, input.content));
@@ -215,7 +215,7 @@ export function assertGlobalHardItemSafety(input: {
 		return;
 	}
 	throw new GlobalHardRuleLimitError(
-		`全局 hard 规则触发单条运行时安全上限：${tokens}/${MAX_GLOBAL_HARD_ITEM_TOKENS} tokens，${payloadBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes。本次写入已拒绝，数据库未发生变更。`,
+		`Global hard rule exceeds the per-item runtime safety limit: ${tokens}/${MAX_GLOBAL_HARD_ITEM_TOKENS} tokens, ${payloadBytes}/${MAX_GLOBAL_HARD_ITEM_PAYLOAD_BYTES} bytes. The write was rejected and the database was not changed.`,
 	);
 }
 
@@ -227,10 +227,10 @@ export function assertGlobalHardSafety(
 	if (inspection.ok) return inspection;
 	const consequence =
 		options.operation === 'write'
-			? '本次写入已回滚。'
-			: '为避免生成无界上下文，系统没有截断或静默省略任何 hard 规则，当前上下文生成已停止。';
+			? 'The write was rolled back. '
+			: 'To prevent unbounded context generation, no hard rules were truncated or silently omitted, and context generation was stopped. ';
 	throw new GlobalHardRuleLimitError(
-		`全局 hard 规则触发运行时安全上限：${describeGlobalHardSafety(inspection)}。${consequence}请运行 lifeos doctor <vault> 查看 item_id，再执行 lifeos rules archive <vault> --id <item_id> --reason "缩减全局 hard 规则"。`,
+		`Global hard rules exceed runtime safety limits: ${describeGlobalHardSafety(inspection)}. ${consequence}Run lifeos doctor <vault> to find the item_id, then run lifeos rules archive <vault> --id <item_id> --reason "reduce global hard rules".`,
 		inspection,
 	);
 }

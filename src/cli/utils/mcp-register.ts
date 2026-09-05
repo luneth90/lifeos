@@ -113,20 +113,24 @@ function mergeDshPatch(filePath: string, vaultRoot: string, mode: MergeMode): vo
 		try {
 			parsed = parseDocument(readFileSync(filePath, 'utf-8'));
 		} catch {
-			throw new Error(`现有 DSH patch 配置无法解析，拒绝覆盖：${filePath}`);
+			throw new Error(
+				`Existing DSH patch configuration cannot be parsed; refusing to overwrite: ${filePath}`,
+			);
 		}
 		if (parsed.errors.length > 0) {
-			throw new Error(`现有 DSH patch 配置无法解析，拒绝覆盖：${filePath}`);
+			throw new Error(
+				`Existing DSH patch configuration cannot be parsed; refusing to overwrite: ${filePath}`,
+			);
 		}
 		doc = parsed;
 	} else {
 		doc = parseDocument('');
 		doc.commentBefore =
-			' DeepSeek Harness 用户级 patch：由 lifeos init/upgrade 自动维护，应用于所有 profile。';
+			' DeepSeek Harness user-level patch: maintained automatically by lifeos init/upgrade and applied to all profiles.';
 	}
 	const root = doc.contents;
 	if (root !== null && !isSeq(root)) {
-		throw new Error(`现有 DSH patch 配置根节点必须是数组：${filePath}`);
+		throw new Error(`Existing DSH patch configuration root must be an array: ${filePath}`);
 	}
 	if (root === null) doc.contents = doc.createNode([]);
 	const seq = doc.contents as YAMLSeq;
@@ -168,9 +172,12 @@ function mergeJsonConfig(
 		try {
 			parsed = JSON.parse(readFileSync(filePath, 'utf-8'));
 		} catch {
-			throw new Error(`现有 JSON 配置无法解析，拒绝覆盖：${filePath}`);
+			throw new Error(
+				`Existing JSON configuration cannot be parsed; refusing to overwrite: ${filePath}`,
+			);
 		}
-		if (!isRecord(parsed)) throw new Error(`现有 JSON 配置根节点必须是对象：${filePath}`);
+		if (!isRecord(parsed))
+			throw new Error(`Existing JSON configuration root must be an object: ${filePath}`);
 		config = parsed;
 	} else {
 		mkdirSync(dirname(filePath), { recursive: true });
@@ -178,7 +185,9 @@ function mergeJsonConfig(
 	if (config[sectionKey] === undefined) config[sectionKey] = {};
 	const section = config[sectionKey];
 	if (!isRecord(section)) {
-		throw new Error(`现有 JSON 配置的 ${sectionKey} 必须是对象：${filePath}`);
+		throw new Error(
+			`The ${sectionKey} section in the existing JSON configuration must be an object: ${filePath}`,
+		);
 	}
 	const existingEntry = section[serverName];
 	section[serverName] =
@@ -275,15 +284,19 @@ function findTomlSection(
 		const trimmed = withoutNewline.trim();
 		if (trimmed && !trimmed.startsWith('#') && trimmed.startsWith('[')) {
 			const match = trimmed.match(/^(\[[^\]\r\n]+\]|\[\[[^\]\r\n]+\]\])\s*(?:#.*)?$/);
-			if (!match?.[1]) throw new Error('现有 Codex TOML 包含无法安全定位的 table header');
+			if (!match?.[1])
+				throw new Error(
+					'Existing Codex TOML contains a table header that cannot be located safely',
+				);
 			headers.push({ header: match[1], start: offset });
 		}
 		offset += line.length;
 	}
-	if (multiline) throw new Error('现有 Codex TOML 包含未闭合的多行字符串');
+	if (multiline) throw new Error('Existing Codex TOML contains an unterminated multiline string');
 
 	const matches = headers.filter((header) => header.header === sectionHeader);
-	if (matches.length > 1) throw new Error(`现有 Codex TOML 重复定义 ${sectionHeader}`);
+	if (matches.length > 1)
+		throw new Error(`Existing Codex TOML defines ${sectionHeader} more than once`);
 	const target = matches[0];
 	if (!target) return null;
 	const next = headers.find((header) => header.start > target.start);

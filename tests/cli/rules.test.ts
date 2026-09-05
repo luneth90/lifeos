@@ -80,7 +80,7 @@ describe('lifeos rules 最终 V2/V5 治理契约', () => {
 		});
 
 		await expect(rules(['archive', vault.root, '--id', String(created.itemId)])).rejects.toThrow(
-			/需要 --reason/,
+			/requires --reason/,
 		);
 		const archived = (await rules([
 			'archive',
@@ -155,10 +155,10 @@ describe('lifeos rules 最终 V2/V5 治理契约', () => {
 
 		await prepareRuntimeVault(vault);
 		await expect(rules(['list', vault.root, '--scope', 'legacy:default'])).rejects.toThrow(
-			/非法 scope type/,
+			/Invalid scope type/,
 		);
 		await expect(rules(['migrate-legacy', vault.root])).rejects.toThrow(
-			/未知 rules 命令：migrate-legacy/,
+			/Unknown rules command: migrate-legacy/,
 		);
 	});
 });
@@ -219,7 +219,9 @@ describe('lifeos rules purge 永久清除协议', () => {
 
 	it('拒绝清除 active 条目，投影与事件保持不变', async () => {
 		const created = createRule();
-		await expect(rules(purgeArgs(created.itemId))).rejects.toThrow(/只允许永久清除已归档条目/);
+		await expect(rules(purgeArgs(created.itemId))).rejects.toThrow(
+			/Only archived items may be purged permanently/,
+		);
 		expect(db.prepare('SELECT COUNT(*) AS count FROM memory_items').get()).toEqual({ count: 1 });
 		expect(db.prepare('SELECT COUNT(*) AS count FROM memory_item_events').get()).toEqual({
 			count: 1,
@@ -239,9 +241,9 @@ describe('lifeos rules purge 永久清除协议', () => {
 				'--reason',
 				'确认不一致',
 			]),
-		).rejects.toThrow(/确认 item id 必须完全一致/);
+		).rejects.toThrow(/item ID confirmation must match exactly/);
 		await expect(rules(purgeArgs(created.itemId, '   '))).rejects.toThrow(
-			/purge 需要非空 --reason/,
+			/purge requires a non-empty --reason/,
 		);
 		await expect(
 			rules([
@@ -254,7 +256,7 @@ describe('lifeos rules purge 永久清除协议', () => {
 				'--reason',
 				'禁止旧参数',
 			]),
-		).rejects.toThrow(/purge 需要 --item-id/);
+		).rejects.toThrow(/purge requires --item-id/);
 	});
 
 	it('备份失败时不删除投影或事件', async () => {
@@ -298,7 +300,9 @@ describe('lifeos rules purge 永久清除协议', () => {
 			deletedProjection: 1,
 			deletedEvents: 2,
 		});
-		expect(realpathSync.native(result.backupPath).startsWith(realpathSync.native(vault.root))).toBe(true);
+		expect(realpathSync.native(result.backupPath).startsWith(realpathSync.native(vault.root))).toBe(
+			true,
+		);
 		expect(db.prepare('SELECT COUNT(*) AS count FROM memory_items').get()).toEqual({ count: 0 });
 		expect(db.prepare('SELECT COUNT(*) AS count FROM memory_item_events').get()).toEqual({
 			count: 0,

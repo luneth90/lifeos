@@ -83,8 +83,8 @@ export default async function rename(args: string[]): Promise<RenameResult> {
 		// Interactive mode
 		const rl = createInterface({ input: process.stdin, output: process.stdout });
 		try {
-			console.log(`\n${bold('当前目录配置:\n')}`);
-			console.log('  顶级目录:');
+			console.log(`\n${bold('Current directory configuration:\n')}`);
+			console.log('  Top-level directories:');
 			items.forEach((item, i) => {
 				if (!item.isSubdir) {
 					console.log(
@@ -92,7 +92,7 @@ export default async function rename(args: string[]): Promise<RenameResult> {
 					);
 				}
 			});
-			console.log('\n  子目录:');
+			console.log('\n  Subdirectories:');
 			items.forEach((item, i) => {
 				if (item.isSubdir) {
 					console.log(
@@ -101,7 +101,7 @@ export default async function rename(args: string[]): Promise<RenameResult> {
 				}
 			});
 
-			const numStr = await rl.question('\n? 选择要重命名的目录 [编号]: ');
+			const numStr = await rl.question('\n? Select a directory to rename [number]: ');
 			const idx = Number.parseInt(numStr, 10) - 1;
 			if (Number.isNaN(idx) || idx < 0 || idx >= items.length) {
 				throw new Error('Invalid selection');
@@ -109,7 +109,7 @@ export default async function rename(args: string[]): Promise<RenameResult> {
 			selectedItem = items[idx];
 
 			newPhysical = await rl.question(
-				`? 新名称 (当前: ${selectedItem.isSubdir ? selectedItem.physical.split('/').pop() : selectedItem.physical}): `,
+				`? New name (current: ${selectedItem.isSubdir ? selectedItem.physical.split('/').pop() : selectedItem.physical}): `,
 			);
 			if (!newPhysical.trim()) throw new Error('Name cannot be empty');
 		} finally {
@@ -169,10 +169,10 @@ export default async function rename(args: string[]): Promise<RenameResult> {
 	const replaced = replaceWikilinks(targetPath, oldPhysical, newPhysical);
 
 	// Print summary
-	log(green('✔'), bold('重命名完成'));
-	log('  ', `目录:  ${oldPhysical} → ${newPhysical}`);
-	log('  ', '配置:  lifeos.yaml 已更新');
-	log('  ', `链接:  ${replaced} 个 wikilinks 已更新`);
+	log(green('✔'), bold('Rename complete'));
+	log('  ', `Directory: ${oldPhysical} → ${newPhysical}`);
+	log('  ', 'Config:    lifeos.yaml updated');
+	log('  ', `Links:     ${replaced} wikilink file(s) updated`);
 
 	return {
 		logical: selectedItem.logical,

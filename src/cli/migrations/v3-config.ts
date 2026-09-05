@@ -42,7 +42,7 @@ function nonnegative(value: unknown, fallback: number): number {
 export function parseLegacyConfigYaml(content: string): Record<string, unknown> {
 	const parsed: unknown = parseYaml(content);
 	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-		throw new LegacyConfigMigrationError('旧 lifeos.yaml 必须是对象');
+		throw new LegacyConfigMigrationError('Legacy lifeos.yaml must be an object');
 	}
 	return parsed as Record<string, unknown>;
 }

@@ -220,7 +220,9 @@ describe('registerMcp DSH 注册', () => {
 		const original = 'someKey: value\n';
 		writeFileSync(join(dshHome, 'cordis.patch.yml'), original, 'utf-8');
 
-		await expect(registerMcp(root, 'replace', { dshHome })).rejects.toThrow(/根节点必须是数组/);
+		await expect(registerMcp(root, 'replace', { dshHome })).rejects.toThrow(
+			/root must be an array/,
+		);
 		expect(readFileSync(join(dshHome, 'cordis.patch.yml'), 'utf-8')).toBe(original);
 	});
 
@@ -231,7 +233,9 @@ describe('registerMcp DSH 注册', () => {
 		const malformed = 'config: "unterminated\n';
 		writeFileSync(join(dshHome, 'cordis.patch.yml'), malformed, 'utf-8');
 
-		await expect(registerMcp(root, 'replace', { dshHome })).rejects.toThrow(/无法解析，拒绝覆盖/);
+		await expect(registerMcp(root, 'replace', { dshHome })).rejects.toThrow(
+			/cannot be parsed; refusing to overwrite/,
+		);
 		expect(readFileSync(join(dshHome, 'cordis.patch.yml'), 'utf-8')).toBe(malformed);
 	});
 });

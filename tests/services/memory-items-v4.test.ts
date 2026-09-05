@@ -571,7 +571,7 @@ describe('临时文件作用域防写校验', () => {
 				itemKind: 'decision',
 				scope: { type: 'file', key: 'plan-test' },
 			}),
-		).toThrow(/临时计划或草稿文件/);
+		).toThrow(/temporary plan or draft files/);
 	});
 
 	it('禁止为 draft 类型文件的 file 作用域（entity_id 形式 key）写入 memory_log', () => {
@@ -706,7 +706,7 @@ describe('forgetScopeMemoryItems 批量归档', () => {
 			MemoryItemValidationError,
 		);
 		expect(() => forgetScopeMemoryItems(db, { type: 'global', key: '' }, '清理')).toThrow(
-			/禁止批量归档 global scope/,
+			/Bulk archival of global scope is forbidden/,
 		);
 	});
 

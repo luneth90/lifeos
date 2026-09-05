@@ -38,7 +38,9 @@ describe('cutover lock 的 Vault 身份', () => {
 		const lock = acquireCutoverLock(vaultRoot);
 		try {
 			expect(cutoverLockPath(vaultAlias)).toBe(cutoverLockPath(vaultRoot));
-			expect(() => acquireCutoverLock(vaultAlias)).toThrow(/已有未完成的 LifeOS cutover/);
+			expect(() => acquireCutoverLock(vaultAlias)).toThrow(
+				/An unfinished LifeOS cutover already exists/,
+			);
 		} finally {
 			releaseCutoverLock(vaultAlias, lock.token);
 			expect(existsSync(cutoverLockPath(vaultRoot))).toBe(false);
@@ -84,7 +86,7 @@ describe('cutover lock 的 Vault 身份', () => {
 		const before = readFileSync(cutoverLockPath(vaultRoot), 'utf-8');
 
 		try {
-			expect(() => claimCutoverLock(vaultRoot, 'cutover-b')).toThrow(/属于其他 cutover/);
+			expect(() => claimCutoverLock(vaultRoot, 'cutover-b')).toThrow(/belongs to another cutover/);
 			expect(readFileSync(cutoverLockPath(vaultRoot), 'utf-8')).toBe(before);
 		} finally {
 			releaseCutoverLock(vaultRoot, acquired.token);
@@ -111,7 +113,9 @@ describe('cutover lock 的 Vault 身份', () => {
 		);
 
 		try {
-			expect(() => claimCutoverLock(vaultRoot, 'cutover-a')).toThrow(/遗留的安全 claim/);
+			expect(() => claimCutoverLock(vaultRoot, 'cutover-a')).toThrow(
+				/safe claim left by a previous restore/,
+			);
 			expect(existsSync(claimPath)).toBe(true);
 			expect(readCutoverLock(vaultRoot)?.token).toBe(acquired.token);
 		} finally {

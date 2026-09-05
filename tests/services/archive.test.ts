@@ -679,7 +679,7 @@ describe('runArchive', () => {
 					archiveDate: '2026-8-2',
 					candidates: [],
 				}),
-			).toThrow(/无效归档日期/);
+			).toThrow(/Invalid archive date/);
 		} finally {
 			cleanup();
 		}
@@ -1827,7 +1827,7 @@ describe('runArchive', () => {
 					archiveDate: '2026-02-30',
 					candidates: [],
 				}),
-			).toThrow(/无效归档日期/);
+			).toThrow(/Invalid archive date/);
 		} finally {
 			cleanup();
 		}

@@ -550,7 +550,7 @@ describe('V4 文件变更通知', () => {
 		const result = notifyFileChanged(db, vault.root, '../outside.md');
 		expect(result.action).toBe('error');
 		expect(result.filePath).toBe('../outside.md');
-		expect(result.reason).toMatch(/不在 Vault 内/);
+		expect(result.reason).toMatch(/outside the Vault/);
 		expect(result.impact.vaultIndexChanged).toBe(false);
 	});
 });

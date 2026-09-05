@@ -27,7 +27,7 @@ export interface ProjectCatalogIndexResult {
 
 function portableCatalogPath(rawPath: string, projectId: string): string {
 	if (rawPath !== rawPath.trim() || !rawPath || rawPath.includes('\0')) {
-		throw new Error(`项目 ${projectId} 的 catalog path 非法：${JSON.stringify(rawPath)}`);
+		throw new Error(`Project ${projectId} has an invalid catalog path: ${JSON.stringify(rawPath)}`);
 	}
 	const portable = rawPath.replaceAll('\\', '/');
 	if (
@@ -36,7 +36,9 @@ function portableCatalogPath(rawPath: string, projectId: string): string {
 		portable.startsWith('/') ||
 		portable.split('/').some((component) => !component || component === '.' || component === '..')
 	) {
-		throw new Error(`项目 ${projectId} 的 catalog path 必须是安全的 Vault 相对路径：${rawPath}`);
+		throw new Error(
+			`Project ${projectId} catalog path must be a safe Vault-relative path: ${rawPath}`,
+		);
 	}
 	return portable;
 }
@@ -54,8 +56,9 @@ function prepareCatalog(
 
 	for (const project of catalog) {
 		const id = project.id;
-		if (!id || id !== id.trim()) throw new Error('项目 catalog 包含空白或带首尾空格的 id');
-		if (ids.has(id)) throw new Error(`项目 catalog 的 id 重复：${id}`);
+		if (!id || id !== id.trim())
+			throw new Error('Project catalog contains an empty id or an id with surrounding whitespace');
+		if (ids.has(id)) throw new Error(`Duplicate id in project catalog: ${id}`);
 		ids.add(id);
 
 		const paths = project.paths ?? [];
@@ -63,10 +66,11 @@ function prepareCatalog(
 		const ownPaths = new Set<string>();
 		for (const rawPath of paths) {
 			const path = portableCatalogPath(rawPath, id);
-			if (ownPaths.has(path)) throw new Error(`项目 ${id} 的 catalog path 重复：${path}`);
+			if (ownPaths.has(path))
+				throw new Error(`Project ${id} has a duplicate catalog path: ${path}`);
 			ownPaths.add(path);
 			if (!path.startsWith(projectPrefix)) {
-				throw new Error(`项目 ${id} 的 catalog path 不在项目目录内：${path}`);
+				throw new Error(`Project ${id} catalog path is outside the projects directory: ${path}`);
 			}
 
 			const safePath = assertVaultPathSafe(vaultRoot, join(vaultRoot, path));
@@ -75,27 +79,31 @@ function prepareCatalog(
 				stat = lstatSync(safePath);
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-					throw new Error(`项目 ${id} 的 catalog path 不存在：${path}`);
+					throw new Error(`Project ${id} catalog path does not exist: ${path}`);
 				}
 				throw error;
 			}
-			if (stat.isSymbolicLink()) throw new Error(`项目 ${id} 的 catalog path 是符号链接：${path}`);
+			if (stat.isSymbolicLink())
+				throw new Error(`Project ${id} catalog path is a symbolic link: ${path}`);
 			if (stat.isDirectory()) {
 				directoryPaths.add(path);
 				continue;
 			}
 			if (!stat.isFile() || extname(path).toLowerCase() !== '.md') {
-				throw new Error(`项目 ${id} 的主文件必须是普通 Markdown 文件：${path}`);
+				throw new Error(`Project ${id} main file must be a regular Markdown file: ${path}`);
 			}
 			ownFiles.push(path);
 		}
 
 		if (ownFiles.length !== 1) {
-			throw new Error(`项目 ${id} 必须且只能声明一个项目主文件，当前为 ${ownFiles.length} 个`);
+			throw new Error(`Project ${id} must declare exactly one main file; found ${ownFiles.length}`);
 		}
 		const filePath = ownFiles[0] as string;
 		const owner = owners.get(filePath);
-		if (owner) throw new Error(`项目主文件被多个项目复用：${filePath}（${owner}、${id}）`);
+		if (owner)
+			throw new Error(
+				`Project main file is shared by multiple projects: ${filePath} (${owner}, ${id})`,
+			);
 		owners.set(filePath, id);
 		projectFiles.push({ id, filePath });
 	}
@@ -125,16 +133,16 @@ function assertCatalogIndex(
 		}>;
 		if (pathRows.length !== 1) {
 			throw new Error(
-				`项目主文件在 vault_index 中必须恰有一行：${project.filePath}（实际 ${pathRows.length} 行）`,
+				`Project main file must have exactly one row in vault_index: ${project.filePath} (found ${pathRows.length})`,
 			);
 		}
 		const row = pathRows[0];
 		if (row?.type !== 'project') {
-			throw new Error(`项目主文件索引类型不是 project：${project.filePath}`);
+			throw new Error(`Project main file index type is not project: ${project.filePath}`);
 		}
 		if (row.entity_id !== project.id) {
 			throw new Error(
-				`项目主文件索引 id 与计划不一致：${project.filePath}（计划 ${project.id}，实际 ${row.entity_id ?? 'null'}）`,
+				`Project main file index id does not match the plan: ${project.filePath} (planned ${project.id}, actual ${row.entity_id ?? 'null'})`,
 			);
 		}
 
@@ -144,15 +152,17 @@ function assertCatalogIndex(
 			entity_id: string | null;
 		}>;
 		if (idRows.length !== 1 || idRows[0]?.file_path !== project.filePath) {
-			const paths = idRows.map((item) => item.file_path).join('、') || '无';
-			throw new Error(`项目 entity_id 不唯一：${project.id}（索引路径：${paths}）`);
+			const paths = idRows.map((item) => item.file_path).join(', ') || 'none';
+			throw new Error(`Project entity_id is not unique: ${project.id} (indexed paths: ${paths})`);
 		}
 	}
 
 	for (const directoryPath of directoryPaths) {
 		const rows = rowsByPath.all(directoryPath) as unknown[];
 		if (rows.length > 0) {
-			throw new Error(`项目目录不得作为文件写入 vault_index：${directoryPath}`);
+			throw new Error(
+				`Project directory must not be written to vault_index as a file: ${directoryPath}`,
+			);
 		}
 	}
 
@@ -168,7 +178,7 @@ function assertCatalogIndex(
 		.sort((a, b) => a.localeCompare(b));
 	if (JSON.stringify(actualPaths) !== JSON.stringify(expectedPaths)) {
 		throw new Error(
-			`vault_index 的正式项目闭包与当前 catalog 不一致：计划 ${expectedPaths.join('、') || '无'}；实际 ${actualPaths.join('、') || '无'}`,
+			`The active project closure in vault_index does not match the current catalog: expected ${expectedPaths.join(', ') || 'none'}; actual ${actualPaths.join(', ') || 'none'}`,
 		);
 	}
 }
@@ -214,11 +224,11 @@ export function reindexAndAssertProjectCatalog(
 		const failed = result.results.filter((item) => item.status !== 'indexed');
 		if (failed.length > 0) {
 			throw new Error(
-				`项目主文件强制重索引失败：${failed
+				`Forced reindexing failed for project main files: ${failed
 					.map(
-						(item) => `${item.filePath}（${item.status}${item.reason ? `：${item.reason}` : ''}）`,
+						(item) => `${item.filePath} (${item.status}${item.reason ? `: ${item.reason}` : ''})`,
 					)
-					.join('、')}`,
+					.join(', ')}`,
 			);
 		}
 		if (removedStaleProjectPaths.length > 0) recomputeAllBacklinks(db);
@@ -260,15 +270,19 @@ export function assertProjectMemoryScopesResolveToCatalog(
 	for (const scope of projectScopes) {
 		const expectedPath = currentProjects.get(scope.scope_key);
 		if (!expectedPath) {
-			unresolved.push(`${scope.slot_key}→${scope.scope_key}（当前项目 catalog 不存在）`);
+			unresolved.push(
+				`${scope.slot_key}→${scope.scope_key} (not present in the current project catalog)`,
+			);
 			continue;
 		}
 		const rows = indexedById.all(scope.scope_key) as Array<{ file_path: string }>;
 		if (rows.length !== 1 || rows[0]?.file_path !== expectedPath) {
-			unresolved.push(`${scope.slot_key}→${scope.scope_key}（当前项目主文件索引不一致）`);
+			unresolved.push(
+				`${scope.slot_key}→${scope.scope_key} (current project main file index is inconsistent)`,
+			);
 		}
 	}
 	if (unresolved.length > 0) {
-		throw new Error(`升级后仍有无法解析的 project scope：${unresolved.join('、')}`);
+		throw new Error(`Unresolved project scopes remain after upgrade: ${unresolved.join(', ')}`);
 	}
 }

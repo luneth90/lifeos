@@ -10,8 +10,8 @@ export class MigrationRequiredError extends Error {
 	constructor(readonly foundVersion: number | null) {
 		super(
 			foundVersion === null
-				? '检测到未版本化的非空数据库；请先运行 lifeos upgrade'
-				: `数据库 Schema V${foundVersion} 不能由 runtime 打开；请先运行 lifeos upgrade`,
+				? 'Detected a non-empty unversioned database; run lifeos upgrade first'
+				: `Database Schema V${foundVersion} cannot be opened by the runtime; run lifeos upgrade first`,
 		);
 		this.name = 'MigrationRequiredError';
 	}
@@ -247,7 +247,9 @@ function assertExactColumns(
 		(row) => row.name,
 	);
 	if (actual.length !== expected.length || expected.some((column) => !actual.includes(column))) {
-		throw new InvalidSchemaError(`Schema V${schemaVersion} ${table} 列结构不匹配`);
+		throw new InvalidSchemaError(
+			`Schema V${schemaVersion} ${table} column structure does not match`,
+		);
 	}
 }
 
@@ -286,7 +288,7 @@ function assertMemoryTableDefinition(db: Database.Database): void {
 		.get() as { sql?: string } | undefined;
 	const expected = normalizeSchemaSql(createMemoryItemsTableSql('memory_items'));
 	if (!row?.sql || normalizeSchemaSql(row.sql) !== expected) {
-		throw new InvalidSchemaError('Schema V4 memory_items 约束定义不匹配');
+		throw new InvalidSchemaError('Schema V4 memory_items constraint definition does not match');
 	}
 }
 
@@ -296,7 +298,9 @@ function assertMemoryEventTableDefinition(db: Database.Database): void {
 		.get() as { sql?: string } | undefined;
 	const expected = normalizeSchemaSql(createMemoryItemEventsTableSql());
 	if (!row?.sql || normalizeSchemaSql(row.sql) !== expected) {
-		throw new InvalidSchemaError('Schema V5 memory_item_events 约束定义不匹配');
+		throw new InvalidSchemaError(
+			'Schema V5 memory_item_events constraint definition does not match',
+		);
 	}
 }
 
@@ -318,10 +322,14 @@ function assertRequiredIndex(db: Database.Database, expected: RequiredIndexDefin
 		}>
 	).find((candidate) => candidate.name === expected.name);
 	if (!index) {
-		throw new InvalidSchemaError(`Schema V5 索引 ${expected.name} 未关联到表 ${expected.table}`);
+		throw new InvalidSchemaError(
+			`Schema V5 index ${expected.name} is not associated with table ${expected.table}`,
+		);
 	}
 	if (index.unique !== expected.unique || index.partial !== expected.partial) {
-		throw new InvalidSchemaError(`Schema V5 索引 ${expected.name} 的 unique/partial 属性不匹配`);
+		throw new InvalidSchemaError(
+			`Schema V5 index ${expected.name} unique/partial attributes do not match`,
+		);
 	}
 
 	const columns = (
@@ -336,7 +344,7 @@ function assertRequiredIndex(db: Database.Database, expected: RequiredIndexDefin
 		columns.length !== expected.columns.length ||
 		expected.columns.some((column, index_) => columns[index_] !== column)
 	) {
-		throw new InvalidSchemaError(`Schema V5 索引 ${expected.name} 的列顺序不匹配`);
+		throw new InvalidSchemaError(`Schema V5 index ${expected.name} column order does not match`);
 	}
 
 	const definition = db
@@ -347,7 +355,7 @@ function assertRequiredIndex(db: Database.Database, expected: RequiredIndexDefin
 		!definition.sql ||
 		normalizeSchemaSql(definition.sql) !== normalizeSchemaSql(expected.sql)
 	) {
-		throw new InvalidSchemaError(`Schema V5 索引 ${expected.name} 的 SQL 定义不匹配`);
+		throw new InvalidSchemaError(`Schema V5 index ${expected.name} SQL definition does not match`);
 	}
 }
 
@@ -364,7 +372,7 @@ function readSchemaVersion(db: Database.Database): number | null {
 		version: unknown;
 	}>;
 	if (rows.length !== 1 || !Number.isInteger(rows[0]?.version)) {
-		throw new InvalidSchemaError('schema_version 必须且只能包含一个整数版本');
+		throw new InvalidSchemaError('schema_version must contain exactly one integer version');
 	}
 	return rows[0]?.version as number;
 }
@@ -380,7 +388,8 @@ export function assertSchemaV4(db: Database.Database): void {
 	const version = readSchemaVersion(db);
 	if (version !== 4) throw new MigrationRequiredError(version);
 	for (const table of ['vault_index', 'scan_state', 'memory_items', 'vault_fts']) {
-		if (!tableExists(db, table)) throw new InvalidSchemaError(`Schema V4 缺少表：${table}`);
+		if (!tableExists(db, table))
+			throw new InvalidSchemaError(`Schema V4 is missing table: ${table}`);
 	}
 
 	assertExactColumns(db, 'memory_items', REQUIRED_MEMORY_COLUMNS, 4);
@@ -389,17 +398,17 @@ export function assertSchemaV4(db: Database.Database): void {
 	assertExactColumns(db, 'vault_fts', REQUIRED_FTS_COLUMNS, 4);
 	assertMemoryTableDefinition(db);
 	if (!hasCompositeMemoryIdentity(db)) {
-		throw new InvalidSchemaError('Schema V4 缺少 memory_items 复合唯一键');
+		throw new InvalidSchemaError('Schema V4 is missing the memory_items composite unique key');
 	}
 	const index = db
 		.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?")
 		.get('idx_memory_items_active_scope');
-	if (!index) throw new InvalidSchemaError('Schema V4 缺少 memory_items scope 索引');
+	if (!index) throw new InvalidSchemaError('Schema V4 is missing the memory_items scope index');
 	for (const trigger of ['vault_fts_ai', 'vault_fts_ad', 'vault_fts_au']) {
 		const exists = db
 			.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?")
 			.get(trigger);
-		if (!exists) throw new InvalidSchemaError(`Schema V4 缺少触发器：${trigger}`);
+		if (!exists) throw new InvalidSchemaError(`Schema V4 is missing trigger: ${trigger}`);
 	}
 }
 
@@ -413,7 +422,8 @@ export function assertSchemaV5(db: Database.Database): void {
 		'memory_item_events',
 		'vault_fts',
 	]) {
-		if (!tableExists(db, table)) throw new InvalidSchemaError(`Schema V5 缺少表：${table}`);
+		if (!tableExists(db, table))
+			throw new InvalidSchemaError(`Schema V5 is missing table: ${table}`);
 	}
 
 	assertExactColumns(db, 'memory_items', REQUIRED_MEMORY_COLUMNS, 5);
@@ -424,7 +434,7 @@ export function assertSchemaV5(db: Database.Database): void {
 	assertMemoryTableDefinition(db);
 	assertMemoryEventTableDefinition(db);
 	if (!hasCompositeMemoryIdentity(db)) {
-		throw new InvalidSchemaError('Schema V5 缺少 memory_items 复合唯一键');
+		throw new InvalidSchemaError('Schema V5 is missing the memory_items composite unique key');
 	}
 	for (const index of [
 		{
@@ -470,7 +480,9 @@ export function assertSchemaV5(db: Database.Database): void {
 		`)
 		.get();
 	if (duplicateBaseline) {
-		throw new InvalidSchemaError('Schema V5 同一 memory item 存在重复 baseline_snapshot');
+		throw new InvalidSchemaError(
+			'Schema V5 has duplicate baseline_snapshot events for one memory item',
+		);
 	}
 	const foreignKeys = db.prepare('PRAGMA foreign_key_list(memory_item_events)').all() as Array<{
 		table: string;
@@ -487,13 +499,13 @@ export function assertSchemaV5(db: Database.Database): void {
 				key.on_delete === 'CASCADE',
 		)
 	) {
-		throw new InvalidSchemaError('Schema V5 缺少 memory_item_events 外键');
+		throw new InvalidSchemaError('Schema V5 is missing the memory_item_events foreign key');
 	}
 	for (const trigger of ['vault_fts_ai', 'vault_fts_ad', 'vault_fts_au']) {
 		const exists = db
 			.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?")
 			.get(trigger);
-		if (!exists) throw new InvalidSchemaError(`Schema V5 缺少触发器：${trigger}`);
+		if (!exists) throw new InvalidSchemaError(`Schema V5 is missing trigger: ${trigger}`);
 	}
 }
 

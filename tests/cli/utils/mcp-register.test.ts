@@ -25,7 +25,7 @@ describe('registerMcp 配置保全', () => {
 
 		await expect(
 			registerMcp(root, 'replace', { dshHome: join(root, '.absent-dsh') }),
-		).rejects.toThrow(/无法解析，拒绝覆盖/);
+		).rejects.toThrow(/cannot be parsed; refusing to overwrite/);
 
 		expect(readFileSync(path, 'utf-8')).toBe(malformed);
 		expect(existsSync(join(root, '.codex', 'config.toml'))).toBe(false);
@@ -37,7 +37,7 @@ describe('registerMcp 配置保全', () => {
 		writeFileSync(arrayPath, '[1, 2, 3]\n', 'utf-8');
 		await expect(
 			registerMcp(rootWithArray, 'replace', { dshHome: join(rootWithArray, '.absent-dsh') }),
-		).rejects.toThrow(/根节点必须是对象/);
+		).rejects.toThrow(/root must be an object/);
 		expect(readFileSync(arrayPath, 'utf-8')).toBe('[1, 2, 3]\n');
 
 		const rootWithInvalidSection = makeRoot();
@@ -48,7 +48,7 @@ describe('registerMcp 配置保全', () => {
 			registerMcp(rootWithInvalidSection, 'replace', {
 				dshHome: join(rootWithInvalidSection, '.absent-dsh'),
 			}),
-		).rejects.toThrow(/mcpServers 必须是对象/);
+		).rejects.toThrow(/mcpServers.*must be an object/);
 		expect(readFileSync(sectionPath, 'utf-8')).toBe(original);
 	});
 
@@ -87,7 +87,7 @@ command = "two"
 		writeFileSync(duplicatePath, duplicate, 'utf-8');
 		await expect(
 			registerMcp(duplicateRoot, 'replace', { dshHome: join(duplicateRoot, '.absent-dsh') }),
-		).rejects.toThrow(/重复定义/);
+		).rejects.toThrow(/defines .* more than once/);
 		expect(readFileSync(duplicatePath, 'utf-8')).toBe(duplicate);
 
 		const malformedRoot = makeRoot();
@@ -97,7 +97,7 @@ command = "two"
 		writeFileSync(malformedPath, malformed, 'utf-8');
 		await expect(
 			registerMcp(malformedRoot, 'replace', { dshHome: join(malformedRoot, '.absent-dsh') }),
-		).rejects.toThrow(/无法安全定位/);
+		).rejects.toThrow(/cannot be located safely/);
 		expect(readFileSync(malformedPath, 'utf-8')).toBe(malformed);
 	});
 

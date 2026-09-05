@@ -602,7 +602,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 					afterBackupPrepared: () => writeFileSync(projectPath, concurrent, 'utf-8'),
 				},
 			}),
-		).rejects.toThrow(/升级写集在切换前发生变化[\s\S]*Concurrent\.md/);
+		).rejects.toThrow(/Upgrade write set changed before cutover[\s\S]*Concurrent\.md/);
 
 		expect(readFileSync(projectPath, 'utf-8')).toBe(concurrent);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
@@ -621,7 +621,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 					afterBackupPrepared: () => writeFileSync(agentsPath, concurrent, 'utf-8'),
 				},
 			}),
-		).rejects.toThrow(/升级写集在切换前发生变化[\s\S]*AGENTS\.md/);
+		).rejects.toThrow(/Upgrade write set changed before cutover[\s\S]*AGENTS\.md/);
 
 		expect(readFileSync(agentsPath, 'utf-8')).toBe(concurrent);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
@@ -642,7 +642,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		symlinkSync(outside, link, 'dir');
 
 		expect(() => retainOnlyCutoverBundle(fixture.root, journal.cutover_id)).toThrow(
-			/cutover bundle 不是安全目录/,
+			/Cutover bundle is not a safe directory/,
 		);
 		expect(readFileSync(join(outside, 'must-survive.txt'), 'utf-8')).toBe('不得删除\n');
 		rmSync(link);
@@ -690,7 +690,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 					},
 				},
 			}),
-		).rejects.toThrow(/升级写集在切换前发生变化[\s\S]*migrations/);
+		).rejects.toThrow(/Upgrade write set changed before cutover[\s\S]*migrations/);
 
 		expect(readFileSync(defaultMapPath, 'utf-8')).toBe(concurrent);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
@@ -876,7 +876,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		const beforeAgents = readFileSync(agentsPath, 'utf-8');
 		rmSync(fixture.dbPath);
 
-		await expect(upgrade([fixture.root])).rejects.toThrow(/缺少旧记忆数据库/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(/Legacy memory database is missing/);
 
 		expect(readFileSync(yamlPath, 'utf-8')).toBe(beforeYaml);
 		expect(readFileSync(agentsPath, 'utf-8')).toBe(beforeAgents);
@@ -910,7 +910,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		const defaultMapPath = join(fixture.root, '90_系统', '记忆', 'migrations', 'v4-scope-map.json');
 
 		await expect(upgrade([fixture.root])).rejects.toThrow(
-			/repository_bindings 自动配置存在歧义[\s\S]*多个 Git 仓库/,
+			/Automatic repository_bindings configuration is ambiguous[\s\S]*multiple Git repositories/,
 		);
 
 		expect(readFileSync(projectPath, 'utf-8')).toBe(originalProject);
@@ -924,7 +924,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 	it('显式 scope map 条数不符或引用不存在项目时在建立 cutover 前零写入失败', async () => {
 		writeFileSync(fixture.mapPath, `${JSON.stringify(scopeMap().slice(0, 1))}\n`, 'utf-8');
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/条数 1 与旧记忆 2 不一致/,
+			/V4 scope map has 1 entries but legacy memory has 2/,
 		);
 
 		writeFileSync(
@@ -933,7 +933,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 			'utf-8',
 		);
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/scope map 引用不存在的项目 id/,
+			/Scope map references a nonexistent project id/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
 		expect(existsSync(cutoverLockPath(fixture.root))).toBe(false);
@@ -951,7 +951,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		writeFileSync(fixture.mapPath, `${JSON.stringify(malicious, null, 2)}\n`, 'utf-8');
 
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/file scope 必须是安全的 Vault 相对路径或唯一 entity_id/,
+			/File scope must be a safe Vault-relative path or a unique entity_id/,
 		);
 
 		expect(readFileSync(outsidePath, 'utf-8')).toBe('外部文件不得修改\n');
@@ -973,13 +973,13 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 			db.close();
 		}
 		const defaultMapPath = join(fixture.root, '90_系统', '记忆', 'migrations', 'v4-scope-map.json');
-		await expect(upgrade([fixture.root])).rejects.toThrow(/尚无可用作用域/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(/has no usable scope/);
 		const generated = JSON.parse(readFileSync(defaultMapPath, 'utf-8')) as Record<string, unknown>;
 		generated.formatVersion = 999;
 		writeFileSync(defaultMapPath, `${JSON.stringify(generated, null, 2)}\n`, 'utf-8');
 
 		await expect(upgrade([fixture.root, '--accept-scope-map'])).rejects.toThrow(
-			/scope map 对象格式或版本无效/,
+			/Scope map object has an invalid format or version/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
 		expect(existsSync(cutoverLockPath(fixture.root))).toBe(false);
@@ -998,7 +998,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 			symlinkSync(outsideMemory, memoryDir, 'dir');
 
 			await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-				/符号链接/,
+				/symbolic link/,
 			);
 
 			expect(readFileSync(outsideSentinel, 'utf-8')).toBe('外部目录不得修改\n');
@@ -1017,7 +1017,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 			symlinkSync(outsideDb, fixture.dbPath, 'file');
 
 			await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-				/符号链接/,
+				/symbolic link/,
 			);
 
 			expect(fileSha256(outsideDb)).toBe(beforeHash);
@@ -1041,7 +1041,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		rmSync(fixture.mapPath);
 
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/尚无可用作用域[\s\S]*选择 scopeCandidates 或填写真实 scope/,
+			/has no usable scope[\s\S]*select a scopeCandidate or enter the actual scope/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
@@ -1063,7 +1063,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		});
 		await expect(
 			upgrade([fixture.root, '--scope-map', fixture.mapPath, '--accept-scope-map']),
-		).rejects.toThrow(/尚无可用作用域/);
+		).rejects.toThrow(/has no usable scope/);
 
 		if (!unknown) throw new Error('测试 scope map 缺少未知条目');
 		unknown.scope = { type: 'project', key: 'gts-learning' };
@@ -1091,7 +1091,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		rmSync(fixture.mapPath);
 
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/建议待确认/,
+			/awaiting confirmation/,
 		);
 		const result = await upgrade([
 			fixture.root,
@@ -1126,7 +1126,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 
 		const concurrent = `${original.trimEnd()}\n\n`;
 		writeFileSync(fixture.mapPath, concurrent, 'utf-8');
-		expect(() => persistScopeMap(plan, true)).toThrow(/scope map 在预检后发生变化/);
+		expect(() => persistScopeMap(plan, true)).toThrow(/Scope map changed after preflight/);
 		expect(readFileSync(fixture.mapPath, 'utf-8')).toBe(concurrent);
 	});
 
@@ -1151,7 +1151,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		writeFileSync(defaultMapPath, original, 'utf-8');
 		const concurrent = `${original.trimEnd()}\n \n`;
 		writeFileSync(defaultMapPath, concurrent, 'utf-8');
-		expect(() => persistScopeMap(plan, false)).toThrow(/scope map 在预检后发生变化/);
+		expect(() => persistScopeMap(plan, false)).toThrow(/Scope map changed after preflight/);
 		expect(readFileSync(defaultMapPath, 'utf-8')).toBe(concurrent);
 	});
 
@@ -1172,7 +1172,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		}
 		const defaultMapPath = join(fixture.root, '90_系统', '记忆', 'migrations', 'v4-scope-map.json');
 
-		await expect(upgrade([fixture.root])).rejects.toThrow(/建议待确认/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(/awaiting confirmation/);
 		const before = JSON.parse(readFileSync(defaultMapPath, 'utf-8')) as {
 			contextFingerprint: string;
 			summary: { reviewRequired: number };
@@ -1202,7 +1202,7 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 			db.close();
 		}
 		const defaultMapPath = join(fixture.root, '90_系统', '记忆', 'migrations', 'v4-scope-map.json');
-		await expect(upgrade([fixture.root])).rejects.toThrow(/建议待确认/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(/awaiting confirmation/);
 		const edited = JSON.parse(readFileSync(defaultMapPath, 'utf-8')) as {
 			entries: Array<{ legacyIdentity: string; suggestionReason: string }>;
 		};
@@ -1215,7 +1215,9 @@ describe('lifeos upgrade：V3 一次性原子切到最终 V2/V5', () => {
 		const editedBytes = readFileSync(defaultMapPath, 'utf-8');
 		rmSync(secondProject);
 
-		await expect(upgrade([fixture.root])).rejects.toThrow(/生成上下文已变化[\s\S]*人工修改/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(
+			/generation context changed[\s\S]*edited manually/,
+		);
 		expect(readFileSync(defaultMapPath, 'utf-8')).toBe(editedBytes);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
@@ -1350,7 +1352,7 @@ setTimeout(() => {
 					},
 				},
 			}),
-		).rejects.toThrow(/现有 JSON 配置无法解析，拒绝覆盖/);
+		).rejects.toThrow(/Existing JSON configuration cannot be parsed; refusing to overwrite/);
 
 		expect(readFileSync(claudePath, 'utf-8')).toBe(originalClaude);
 		expect(readFileSync(codexPath, 'utf-8')).toBe(originalCodex);
@@ -1387,7 +1389,7 @@ setTimeout(() => {
 						writeFileSync(userNote, '目录型旧清单不得扩大回滚范围\n', 'utf-8'),
 				},
 			}),
-		).rejects.toThrow(/现有 JSON 配置无法解析，拒绝覆盖/);
+		).rejects.toThrow(/Existing JSON configuration cannot be parsed; refusing to overwrite/);
 
 		expect(readFileSync(obsoletePath, 'utf-8')).toBe(obsoleteContent);
 		expect(readFileSync(userNote, 'utf-8')).toBe('目录型旧清单不得扩大回滚范围\n');
@@ -1414,7 +1416,7 @@ setTimeout(() => {
 		invalidMap[1] = { ...invalidMap[1], status: 'archived' };
 		writeFileSync(fixture.mapPath, `${JSON.stringify(invalidMap, null, 2)}\n`, 'utf-8');
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/归档元数据不完整/,
+			/incomplete archive metadata/,
 		);
 
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(fixture.legacyYaml);
@@ -1454,7 +1456,7 @@ setTimeout(() => {
 		writeFileSync(fixture.mapPath, `${JSON.stringify(oversizedMap, null, 2)}\n`, 'utf-8');
 
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/全局 hard 规则触发运行时安全上限/,
+			/Global hard rules exceed runtime safety limits/,
 		);
 
 		expect(dbVersion(fixture.dbPath)).toBe(3);
@@ -1491,13 +1493,13 @@ setTimeout(() => {
 		const uncontrolledJournal = join(fixture.parent, 'copied-journal.json');
 		writeFileSync(uncontrolledJournal, readFileSync(result.journalPath, 'utf-8'), 'utf-8');
 		await expect(upgrade([fixture.root, '--restore', uncontrolledJournal])).rejects.toThrow(
-			/受控恢复目录|路径不能经过符号链接/,
+			/controlled recovery directory|must not traverse symbolic links/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(5);
 		const liveLock = acquireCutoverLock(fixture.root);
 		const lockBefore = readFileSync(cutoverLockPath(fixture.root), 'utf-8');
 		await expect(upgrade([fixture.root, '--restore', result.journalPath])).rejects.toThrow(
-			/仍由活动进程持有/,
+			/still held by an active process/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(5);
 		expect(readFileSync(cutoverLockPath(fixture.root), 'utf-8')).toBe(lockBefore);
@@ -1513,7 +1515,7 @@ setTimeout(() => {
 		expect(readFileSync(antigravityPath, 'utf-8')).toBe(originalAntigravity);
 		expect(JSON.parse(readFileSync(result.journalPath, 'utf-8'))).toMatchObject({
 			state: 'restored',
-			error: '用户显式执行恢复',
+			error: 'User explicitly requested restore',
 		});
 		expect(existsSync(cutoverLockPath(fixture.root))).toBe(false);
 	});
@@ -1763,7 +1765,9 @@ setTimeout(() => {
 			staleDb.close();
 		}
 
-		await expect(upgrade([fixture.root])).rejects.toThrow(/当前项目 catalog 不存在/);
+		await expect(upgrade([fixture.root])).rejects.toThrow(
+			/not present in the current project catalog/,
+		);
 
 		expect(dbVersion(fixture.dbPath)).toBe(5);
 		expect(readFileSync(join(fixture.root, 'lifeos.yaml'), 'utf-8')).toBe(yamlBefore);
@@ -1886,7 +1890,7 @@ setTimeout(() => {
 			'utf-8',
 		);
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/未知 AUTO 区块/,
+			/unknown AUTO block/,
 		);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
 
@@ -1912,7 +1916,7 @@ setTimeout(() => {
 			'utf-8',
 		);
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/项目 id 必须是可移植的小写 ASCII 标识符/,
+			/Project id must be a portable lowercase ASCII identifier/,
 		);
 
 		writeFileSync(
@@ -1927,14 +1931,14 @@ setTimeout(() => {
 			db.close();
 		}
 		await expect(upgrade([fixture.root, '--scope-map', fixture.mapPath])).rejects.toThrow(
-			/不支持的数据库 Schema：6/,
+			/Unsupported database schema: 6/,
 		);
 	});
 
 	it('明确拒绝旧 --override 兼容模式和未初始化 Vault', async () => {
 		await expect(
 			upgrade([fixture.root, '--scope-map', fixture.mapPath, '--override']),
-		).rejects.toThrow(/不再支持 --override/);
+		).rejects.toThrow(/no longer supports --override/);
 		expect(dbVersion(fixture.dbPath)).toBe(3);
 
 		const empty = join(fixture.parent, 'empty');

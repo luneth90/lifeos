@@ -67,12 +67,12 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 	it('缺失、损坏或旧版本收据均硬失败', () => {
 		unlinkSync(receiptPath);
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			'缺少 runtime-receipt.json',
+			'Missing runtime-receipt.json',
 		);
 
 		writeFileSync(receiptPath, '{broken', 'utf-8');
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			'runtime receipt 不是有效 JSON',
+			'Runtime receipt is not valid JSON',
 		);
 
 		writeFileSync(
@@ -91,10 +91,10 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		expect(result.ok).toBe(false);
 		expect(result.issues).toEqual(
 			expect.arrayContaining([
-				'receipt contract_version 不是 2',
-				'receipt schema_version 不是 5',
-				'receipt kind 非法',
-				'receipt 尚未 opened',
+				'Receipt contract_version is not 2',
+				'Receipt schema_version is not 5',
+				'Receipt kind is invalid',
+				'Receipt is not opened',
 			]),
 		);
 	});
@@ -109,7 +109,7 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 				verifyManagedAssets: false,
 			});
 			expect(result.ok).toBe(false);
-			expect(result.issues).toContain('数据库 Schema 必须为 5，当前为 3');
+			expect(result.issues).toContain('Database schema must be 5; found 3');
 			expect(() =>
 				assertRuntimeContract({
 					vaultRoot: vault.root,
@@ -153,7 +153,7 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		try {
 			writeFileSync(journalPath, JSON.stringify(journal), 'utf-8');
 			expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-				'cutover journal 状态不是 opened',
+				'Cutover journal state is not opened',
 			);
 
 			writeFileSync(journalPath, JSON.stringify({ ...journal, state: 'opened' }), 'utf-8');
@@ -174,9 +174,9 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		expect(result.ok).toBe(false);
 		expect(result.issues).toEqual(
 			expect.arrayContaining([
-				expect.stringContaining('receipt runtime_version'),
-				'installed_versions.cli 与运行版本不一致',
-				'installed_versions.assets 与运行版本不一致',
+				expect.stringContaining('Receipt runtime_version'),
+				'installed_versions.cli does not match the runtime version',
+				'installed_versions.assets does not match the runtime version',
 			]),
 		);
 	});
@@ -186,7 +186,7 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		try {
 			const blocked = validateRuntimeContract({ vaultRoot: vault.root });
 			expect(blocked.ok).toBe(false);
-			expect(blocked.issues).toContain(`cutover 写闸已关闭（pid=${process.pid}）`);
+			expect(blocked.issues).toContain(`Cutover write gate is closed (pid=${process.pid})`);
 			expect(validateRuntimeContract({ vaultRoot: vault.root, allowActiveCutover: true }).ok).toBe(
 				true,
 			);
@@ -212,13 +212,13 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		delete managedAssets[assetPath];
 		writeFileSync(yamlPath, stringifyYaml(config), 'utf-8');
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			`managed asset 清单缺少：${assetPath}`,
+			`Managed asset manifest is missing: ${assetPath}`,
 		);
 
 		writeFileSync(yamlPath, baselineYaml, 'utf-8');
 		writeFileSync(fullPath, 'tampered', 'utf-8');
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			`managed asset 哈希不匹配：${assetPath}`,
+			`Managed asset hash does not match: ${assetPath}`,
 		);
 
 		writeFileSync(fullPath, baselineAsset, 'utf-8');
@@ -229,7 +229,7 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 		};
 		writeFileSync(yamlPath, stringifyYaml(withIllegalPath), 'utf-8');
 		expect(validateRuntimeContract({ vaultRoot: vault.root }).issues).toContain(
-			'managed asset 路径非法：../outside.md',
+			'Managed asset path is invalid: ../outside.md',
 		);
 	});
 
@@ -261,7 +261,9 @@ describe('runtime contract 最终 V2/V5 门禁', () => {
 				verifyManagedAssets: false,
 			});
 			expect(result.ok).toBe(false);
-			expect(result.issues).toContain('显式配置快照不属于当前 Vault');
+			expect(result.issues).toContain(
+				'Explicit configuration snapshot does not belong to the current Vault',
+			);
 		} finally {
 			other.cleanup();
 		}

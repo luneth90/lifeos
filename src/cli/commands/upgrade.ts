@@ -218,12 +218,12 @@ function databaseInfoFromConnection(db: Database.Database): DatabaseInfo {
 		version?: number;
 	}>;
 	if (versions.length !== 1 || !Number.isInteger(versions[0]?.version)) {
-		throw new Error('schema_version 必须且只能包含一个整数版本');
+		throw new Error('schema_version must contain exactly one integer version');
 	}
 	const hasMemory = db
 		.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_items'")
 		.get();
-	if (!hasMemory) throw new Error('旧数据库缺少 memory_items');
+	if (!hasMemory) throw new Error('Legacy database is missing memory_items');
 	const memoryItems = (
 		db.prepare('SELECT COUNT(*) AS count FROM memory_items').get() as { count: number }
 	).count;
@@ -303,7 +303,7 @@ function validateScopeMapValue(
 	acceptSuggestions: boolean,
 ): { entries: LegacyScopeMapEntry[]; accepted: boolean } {
 	const entries = Array.isArray(value) ? value : value.entries;
-	if (!entries) throw new Error('v4 scope map 必须是数组或包含 entries 数组');
+	if (!entries) throw new Error('V4 scope map must be an array or contain an entries array');
 	const generatedDocument = !Array.isArray(value);
 	if (generatedDocument) {
 		if (
@@ -311,40 +311,44 @@ function validateScopeMapValue(
 			value.formatVersion !== V4_SCOPE_MAP_FORMAT_VERSION ||
 			value.targetSchemaVersion !== 4
 		) {
-			throw new Error('scope map 对象格式或版本无效，请删除后重新自动生成');
+			throw new Error(
+				'Scope map object has an invalid format or version; delete it and regenerate it automatically',
+			);
 		}
 	}
 	if (entries.length !== inventory.length) {
-		throw new Error(`v4 scope map 条数 ${entries.length} 与旧记忆 ${inventory.length} 不一致`);
+		throw new Error(
+			`V4 scope map has ${entries.length} entries but legacy memory has ${inventory.length}`,
+		);
 	}
 	const legacyByIdentity = new Map(inventory.map((item) => [item.legacyIdentity, item]));
 	const seen = new Set<string>();
 	for (const entry of entries) {
 		if (typeof entry.legacyIdentity !== 'string' || !entry.legacyIdentity.trim()) {
-			throw new Error('scope map 条目缺少 legacyIdentity');
+			throw new Error('Scope map entry is missing legacyIdentity');
 		}
 		if (seen.has(entry.legacyIdentity)) {
-			throw new Error(`scope map legacyIdentity 重复：${entry.legacyIdentity}`);
+			throw new Error(`Duplicate scope map legacyIdentity: ${entry.legacyIdentity}`);
 		}
 		seen.add(entry.legacyIdentity);
 		const legacy = legacyByIdentity.get(entry.legacyIdentity);
-		if (!legacy) throw new Error(`scope map 包含未知条目：${entry.legacyIdentity}`);
+		if (!legacy) throw new Error(`Scope map contains an unknown entry: ${entry.legacyIdentity}`);
 		if (entry.contentHash !== legacy.contentHash) {
-			throw new Error(`scope map 已过期，内容哈希不匹配：${entry.legacyIdentity}`);
+			throw new Error(`Scope map is stale; content hash does not match: ${entry.legacyIdentity}`);
 		}
 		if (entry.confirmed !== undefined && typeof entry.confirmed !== 'boolean') {
-			throw new Error(`${entry.legacyIdentity} 的 confirmed 必须是布尔值`);
+			throw new Error(`${entry.legacyIdentity} confirmed must be a boolean`);
 		}
 		if (
 			!entry.scope ||
 			typeof entry.scope.type !== 'string' ||
 			typeof entry.scope.key !== 'string'
 		) {
-			throw new Error(`${entry.legacyIdentity} 缺少合法 scope`);
+			throw new Error(`${entry.legacyIdentity} is missing a valid scope`);
 		}
 		if (entry.scope.key === REVIEW_REQUIRED_SCOPE_KEY) {
 			throw new Error(
-				`${entry.legacyIdentity} 尚无可用作用域；请在 ${path} 中选择 scopeCandidates 或填写真实 scope`,
+				`${entry.legacyIdentity} has no usable scope; select a scopeCandidate or enter the actual scope in ${path}`,
 			);
 		}
 	}
@@ -353,7 +357,7 @@ function validateScopeMapValue(
 	);
 	if (unconfirmed.length > 0 && !acceptSuggestions) {
 		throw new Error(
-			`scope map 仍有 ${unconfirmed.length} 条建议待确认：${path}\n检查 suggestionReason 后，将条目 confirmed 改为 true，或使用 --accept-scope-map 接受已有有效建议`,
+			`Scope map still has ${unconfirmed.length} suggestion(s) awaiting confirmation: ${path}\nReview suggestionReason, then set confirmed to true or use --accept-scope-map to accept existing valid suggestions`,
 		);
 	}
 	if (unconfirmed.length > 0) {
@@ -425,7 +429,7 @@ function prepareScopeMap(
 				refreshDefault = true;
 			} else {
 				throw new Error(
-					`默认 scope map 的生成上下文已变化，且文件已被人工修改：${path}\n请保留该文件作为审阅记录，并通过 --scope-map 指定确认后的映射`,
+					`The default scope map generation context changed and the file was edited manually: ${path}\nKeep this file as a review record and specify the confirmed mapping with --scope-map`,
 				);
 			}
 		}
@@ -452,7 +456,7 @@ function prepareScopeMap(
 			}
 			log(
 				green('✔'),
-				`已生成待审阅的 V4 scope map：${path}（${generated.summary.confirmed}/${generated.summary.total} 条已可靠识别）`,
+				`Generated a V4 scope map for review: ${path} (${generated.summary.confirmed}/${generated.summary.total} entries identified reliably)`,
 			);
 		}
 		throw error;
@@ -461,17 +465,21 @@ function prepareScopeMap(
 
 function assertScopeMapPlanCurrent(plan: ScopeMapPlan): void {
 	if (plan.writeMode === 'create' && nodeExists(plan.path)) {
-		throw new Error(`scope map 在预检后被并发创建，请重新执行 upgrade：${plan.path}`);
+		throw new Error(
+			`Scope map was created concurrently after preflight; rerun upgrade: ${plan.path}`,
+		);
 	}
 	if (plan.originalHash !== undefined) {
 		let current: string;
 		try {
 			current = readFileSync(plan.path, 'utf-8');
 		} catch {
-			throw new Error(`scope map 在预检后被删除或无法读取，请重新执行 upgrade：${plan.path}`);
+			throw new Error(
+				`Scope map was deleted or became unreadable after preflight; rerun upgrade: ${plan.path}`,
+			);
 		}
 		if (sha256(current) !== plan.originalHash) {
-			throw new Error(`scope map 在预检后发生变化，请重新执行 upgrade：${plan.path}`);
+			throw new Error(`Scope map changed after preflight; rerun upgrade: ${plan.path}`);
 		}
 	}
 }
@@ -485,7 +493,9 @@ export function persistScopeMap(
 	if (!plan.writeValue || !plan.writeMode) return;
 	if (plan.writeMode === 'create') {
 		if (!createJsonIfAbsent(plan.path, plan.writeValue, beforeWrite)) {
-			throw new Error(`scope map 在预检后被并发创建，请重新执行 upgrade：${plan.path}`);
+			throw new Error(
+				`Scope map was created concurrently after preflight; rerun upgrade: ${plan.path}`,
+			);
 		}
 	} else if (!explicitPath) {
 		beforeWrite?.();
@@ -494,7 +504,7 @@ export function persistScopeMap(
 	if (plan.generatedSummary) {
 		log(
 			green('✔'),
-			`已自动生成 V4 scope map：${plan.path}（${plan.generatedSummary.confirmed}/${plan.generatedSummary.total} 条已可靠识别）`,
+			`Generated V4 scope map automatically: ${plan.path} (${plan.generatedSummary.confirmed}/${plan.generatedSummary.total} entries identified reliably)`,
 		);
 	}
 }
@@ -554,7 +564,7 @@ function repositoryAmbiguityError(
 ): Error {
 	const details = ambiguities.map((ambiguity) => `- ${ambiguity.message}`).join('\n');
 	return new Error(
-		`repository_bindings 自动配置存在歧义，未修改项目或配置：\n${details}`,
+		`Automatic repository_bindings configuration is ambiguous; no projects or configuration were modified:\n${details}`,
 		cause === undefined ? undefined : { cause },
 	);
 }
@@ -661,12 +671,14 @@ function assertScopeMapPathSafe(vaultRoot: string, scopeMapPath: string): void {
 	}
 	const parent = dirname(scopeMapPath);
 	if (!existsSync(parent) || realpathSync.native(parent) !== resolve(parent)) {
-		throw new Error(`外部 scope map 的父目录必须已存在且不能经过符号链接：${parent}`);
+		throw new Error(
+			`External scope map parent directory must exist and must not traverse symbolic links: ${parent}`,
+		);
 	}
 	if (existsSync(scopeMapPath)) {
 		const stat = lstatSync(scopeMapPath);
 		if (stat.isSymbolicLink() || !stat.isFile()) {
-			throw new Error(`scope map 必须是普通文件：${scopeMapPath}`);
+			throw new Error(`Scope map must be a regular file: ${scopeMapPath}`);
 		}
 	}
 }
@@ -688,7 +700,9 @@ function assertUpgradePathsSafe(
 		}
 	}
 	if (configuredPaths.some((path) => path.includes('\\'))) {
-		throw new Error('upgrade 配置路径必须使用 / 作为分隔符，不能包含反斜杠');
+		throw new Error(
+			'Upgrade configuration paths must use / separators and must not contain backslashes',
+		);
 	}
 	const relativeTargets = new Set<string>([
 		'lifeos.yaml',
@@ -871,7 +885,7 @@ function buildUpgradeWriteSet(options: {
 	const compactedContent = compactContentTargets(contentPaths);
 	const databasePath = portableRelativePath(join(memoryDirectory, finalConfig.memory.db_name));
 	if (compactedContent.some((parent) => databasePath.startsWith(`${parent}/`))) {
-		throw new Error('SQLite 数据库不能位于其他写集目录目标内');
+		throw new Error('SQLite database cannot be located inside another write-set directory target');
 	}
 
 	const directoryPaths = configuredDirectoryPaths(finalConfig);
@@ -908,13 +922,13 @@ function validateFileScope(
 	hasEntityId: boolean,
 ): void {
 	if (key !== key.trim() || !key || key.includes('\0')) {
-		throw new Error(`file scope key 非法：${JSON.stringify(key)}`);
+		throw new Error(`Invalid file scope key: ${JSON.stringify(key)}`);
 	}
 	if (hasEntityId) {
 		const rows = db
 			.prepare('SELECT file_path FROM vault_index WHERE entity_id = ?')
 			.all(key) as Array<{ file_path: string }>;
-		if (rows.length > 1) throw new Error(`file scope entity_id 重复：${key}`);
+		if (rows.length > 1) throw new Error(`Duplicate file scope entity_id: ${key}`);
 		if (rows.length === 1) return;
 	}
 	const portable = key.replaceAll('\\', '/');
@@ -924,13 +938,13 @@ function validateFileScope(
 		portable.startsWith('/') ||
 		portable.split('/').some((component) => component === '.' || component === '..')
 	) {
-		throw new Error(`file scope 必须是安全的 Vault 相对路径或唯一 entity_id：${key}`);
+		throw new Error(`File scope must be a safe Vault-relative path or a unique entity_id: ${key}`);
 	}
 	const candidate = assertVaultPathSafe(vaultRoot, resolve(vaultRoot, portable));
 	const indexed = db.prepare('SELECT 1 FROM vault_index WHERE file_path = ? LIMIT 1').get(portable);
 	if (indexed) return;
 	if (!existsSync(candidate) || !lstatSync(candidate).isFile()) {
-		throw new Error(`file scope 未对应索引或现存文件：${key}`);
+		throw new Error(`File scope does not match an indexed or existing file: ${key}`);
 	}
 }
 
@@ -945,16 +959,16 @@ function validateScopeReferences(
 	const db = new Database(dbPath, { readonly: true, fileMustExist: true });
 	try {
 		const columns = legacyVaultIndexColumns(db);
-		if (!columns.has('file_path')) throw new Error('旧 vault_index 缺少 file_path');
+		if (!columns.has('file_path')) throw new Error('Legacy vault_index is missing file_path');
 		for (const entry of scopeMap) {
 			if (entry.scope.type === 'project' && !ids.has(entry.scope.key)) {
-				throw new Error(`scope map 引用不存在的项目 id：${entry.scope.key}`);
+				throw new Error(`Scope map references a nonexistent project id: ${entry.scope.key}`);
 			}
 			if (
 				entry.scope.type === 'repository' &&
 				!Object.prototype.hasOwnProperty.call(config.memory.repository_bindings, entry.scope.key)
 			) {
-				throw new Error(`scope map 引用未绑定的 repository：${entry.scope.key}`);
+				throw new Error(`Scope map references an unbound repository: ${entry.scope.key}`);
 			}
 			if (entry.scope.type === 'file') {
 				validateFileScope(db, vaultRoot, entry.scope.key, columns.has('entity_id'));
@@ -975,7 +989,7 @@ function validateActiveDocs(vaultRoot: string, config: LifeOSConfig): void {
 	if (existsSync(taskboard)) {
 		const markers = markerList(readFileSync(taskboard, 'utf-8'));
 		if (JSON.stringify(markers) !== JSON.stringify(['focus', 'active-projects', 'revises'])) {
-			throw new Error('TaskBoard.md 使用未知 AUTO 区块，无法安全升级');
+			throw new Error('TaskBoard.md uses an unknown AUTO block and cannot be upgraded safely');
 		}
 	}
 	const userprofile = join(memoryDir, 'UserProfile.md');
@@ -985,7 +999,8 @@ function validateActiveDocs(vaultRoot: string, config: LifeOSConfig): void {
 		const final =
 			JSON.stringify(markers) ===
 			JSON.stringify(['profile-summary', 'global-rules', 'scoped-rules-index']);
-		if (!legacy && !final) throw new Error('UserProfile.md 使用未知 AUTO 区块，无法安全升级');
+		if (!legacy && !final)
+			throw new Error('UserProfile.md uses an unknown AUTO block and cannot be upgraded safely');
 	}
 }
 
@@ -1012,7 +1027,8 @@ function rewriteLegacyUserprofile(vaultRoot: string, config: LifeOSConfig): void
 		/## [^\n]+\n<!-- BEGIN AUTO:rules -->[\s\S]*?<!-- END AUTO:rules -->/,
 		replacement,
 	);
-	if (updated === content) throw new Error('无法安全重写 UserProfile rules AUTO 区块');
+	if (updated === content)
+		throw new Error('Unable to rewrite the UserProfile rules AUTO block safely');
 	writeFileSync(path, updated, 'utf-8');
 }
 
@@ -1037,7 +1053,7 @@ function removeMigrationArtifacts(vaultRoot: string, config: LifeOSConfig): void
 	if (!existsSync(path)) return;
 	const stat = lstatSync(path);
 	if (stat.isSymbolicLink() || !stat.isDirectory()) {
-		throw new Error(`migrations 必须是 Vault 内普通目录：${path}`);
+		throw new Error(`migrations must be a regular directory inside the Vault: ${path}`);
 	}
 	rmSync(path, { recursive: true });
 	fsyncParent(path);
@@ -1046,18 +1062,18 @@ function removeMigrationArtifacts(vaultRoot: string, config: LifeOSConfig): void
 function restoreCutover(vaultRoot: string, journalPath: string): UpgradeResult {
 	const resolvedJournalPath = resolve(journalPath);
 	if (!existsSync(resolvedJournalPath)) {
-		throw new Error(`cutover journal 不存在：${resolvedJournalPath}`);
+		throw new Error(`Cutover journal does not exist: ${resolvedJournalPath}`);
 	}
 	const journalStat = lstatSync(resolvedJournalPath);
 	if (journalStat.isSymbolicLink() || !journalStat.isFile()) {
-		throw new Error('cutover journal 必须是受控目录内的普通文件');
+		throw new Error('Cutover journal must be a regular file inside the controlled directory');
 	}
 	if (realpathSync.native(resolvedJournalPath) !== resolvedJournalPath) {
-		throw new Error('cutover journal 路径不能经过符号链接');
+		throw new Error('Cutover journal path must not traverse symbolic links');
 	}
 	const journal = readCutoverJournal(resolvedJournalPath);
 	if (canonicalVaultLocation(journal.vault_root) !== canonicalVaultLocation(vaultRoot)) {
-		throw new Error('cutover journal 不属于目标 Vault');
+		throw new Error('Cutover journal does not belong to the target Vault');
 	}
 	if (
 		!isValidCutoverId(journal.cutover_id) ||
@@ -1074,23 +1090,25 @@ function restoreCutover(vaultRoot: string, journalPath: string): UpgradeResult {
 			'restored',
 		].includes(journal.state)
 	) {
-		throw new Error('cutover journal 契约或目标版本无效');
+		throw new Error('Cutover journal contract or target version is invalid');
 	}
 	const expectedJournalPath = join(cutoverRoot(vaultRoot), journal.cutover_id, 'journal.json');
 	if (resolvedJournalPath !== expectedJournalPath) {
-		throw new Error(`cutover journal 不在目标 Vault 的受控恢复目录：${resolvedJournalPath}`);
+		throw new Error(
+			`Cutover journal is outside the target Vault controlled recovery directory: ${resolvedJournalPath}`,
+		);
 	}
 	const bundlePath = dirname(expectedJournalPath);
 	const bundleStat = lstatSync(bundlePath);
 	if (bundleStat.isSymbolicLink() || !bundleStat.isDirectory()) {
-		throw new Error('cutover bundle 目录不安全');
+		throw new Error('Cutover bundle directory is unsafe');
 	}
 	if (resolve(journal.backup_path) !== join(bundlePath, 'vault')) {
-		throw new Error('cutover journal 的 backup_path 无效');
+		throw new Error('Cutover journal backup_path is invalid');
 	}
 	const lock = claimCutoverLock(vaultRoot, journal.cutover_id);
 	if (journal.state === 'preparing') {
-		advanceCutover(resolvedJournalPath, journal, 'restored', '用户显式执行恢复');
+		advanceCutover(resolvedJournalPath, journal, 'restored', 'User explicitly requested restore');
 		discardCutoverBundle(vaultRoot, journal.cutover_id);
 	} else if (journal.state === 'restored') {
 		// restored 是已完成且已验证的终态。重复恢复只校验并保留备份，不能再次改写 Vault。
@@ -1098,12 +1116,12 @@ function restoreCutover(vaultRoot: string, journalPath: string): UpgradeResult {
 	} else {
 		restoreVault(journal);
 		assertVaultMatchesCutoverBackup(journal);
-		advanceCutover(resolvedJournalPath, journal, 'restored', '用户显式执行恢复');
+		advanceCutover(resolvedJournalPath, journal, 'restored', 'User explicitly requested restore');
 		retainOnlyCutoverBundle(vaultRoot, journal.cutover_id);
 	}
 	// 上述任一步失败都会提前抛错并保留写闸；仅在恢复成功后释放。
 	releaseCutoverLock(vaultRoot, lock.token);
-	log(green('✔'), bold('LifeOS cutover 已恢复'));
+	log(green('✔'), bold('LifeOS cutover restored'));
 	return {
 		updated: [],
 		skipped: [],
@@ -1130,7 +1148,7 @@ export default async function upgrade(
 	executionOptions: UpgradeExecutionOptions = {},
 ): Promise<UpgradeResult> {
 	if (args.includes('--override')) {
-		throw new Error('V2 升级是原子整包切换，不再支持 --override 模式');
+		throw new Error('V2 upgrade is an atomic package cutover and no longer supports --override');
 	}
 	const { positionals, flags } = parseArgs(args, {
 		lang: { alias: 'l' },
@@ -1141,14 +1159,16 @@ export default async function upgrade(
 	const requestedTargetPath = resolve(positionals[0] ?? '.');
 	if (flags.restore !== undefined) {
 		if (typeof flags.restore !== 'string') {
-			throw new Error('--restore 必须指定 cutover journal 路径');
+			throw new Error('--restore requires a cutover journal path');
 		}
 		return restoreCutover(requestedTargetPath, flags.restore);
 	}
 	const targetPath = canonicalVaultRoot(requestedTargetPath);
-	if (flags['scope-map'] === true) throw new Error('--scope-map 必须指定文件路径');
+	if (flags['scope-map'] === true) throw new Error('--scope-map requires a file path');
 	if (flags['accept-scope-map'] !== undefined && flags['accept-scope-map'] !== true) {
-		throw new Error('--accept-scope-map 是无参数确认开关，请放在 Vault 路径之后');
+		throw new Error(
+			'--accept-scope-map is a parameterless confirmation flag; place it after the Vault path',
+		);
 	}
 	const yamlPath = join(targetPath, 'lifeos.yaml');
 	if (!existsSync(yamlPath)) {
@@ -1182,10 +1202,12 @@ export default async function upgrade(
 		assertUpgradePathsSafe(targetPath, baseConfig, scopeMapPath);
 		const info = databaseInfo(dbPath);
 		if (!info) {
-			throw new Error('缺少旧记忆数据库；upgrade 不会创建空库，请对新 Vault 使用 lifeos init');
+			throw new Error(
+				'Legacy memory database is missing; upgrade will not create an empty database. Use lifeos init for a new Vault',
+			);
 		}
 		if (![1, 2, 3, 4, 5].includes(info.version)) {
-			throw new Error(`不支持的数据库 Schema：${info.version}`);
+			throw new Error(`Unsupported database schema: ${info.version}`);
 		}
 		validateActiveDocs(targetPath, baseConfig);
 		const plan = buildAutomaticUpgradePlan({
@@ -1204,7 +1226,7 @@ export default async function upgrade(
 			plan.scopeMap.writeMode = undefined;
 		}
 		if (readFileSync(yamlPath, 'utf-8') !== yamlSource) {
-			throw new Error('lifeos.yaml 在升级预检期间发生变化，请重新执行 upgrade');
+			throw new Error('lifeos.yaml changed during upgrade preflight; rerun upgrade');
 		}
 		const currentInfo = databaseInfo(dbPath);
 		if (
@@ -1212,7 +1234,7 @@ export default async function upgrade(
 			currentInfo.version !== info.version ||
 			currentInfo.memoryItems !== info.memoryItems
 		) {
-			throw new Error('数据库在升级预检期间发生变化，请重新执行 upgrade');
+			throw new Error('Database changed during upgrade preflight; rerun upgrade');
 		}
 		const fromVersion = String(
 			(legacyRaw.installed_versions as { assets?: string } | undefined)?.assets ?? 'unknown',
@@ -1263,12 +1285,12 @@ export default async function upgrade(
 		transactionOpen = true;
 		const lockedInfo = databaseInfoFromConnection(db);
 		if (lockedInfo.version !== info.version || lockedInfo.memoryItems !== info.memoryItems) {
-			throw new Error('数据库在升级预检后发生变化，请重新执行 upgrade');
+			throw new Error('Database changed after upgrade preflight; rerun upgrade');
 		}
 		if (info.version < 4 && info.memoryItems > 0) {
 			const lockedInventory = inspectLegacyMemoryItems(db).items;
 			if (inventoryDigest(lockedInventory) !== inventoryDigest(plan.inventory)) {
-				throw new Error('旧记忆内容在升级预检后发生变化，请重新执行 upgrade');
+				throw new Error('Legacy memory content changed after upgrade preflight; rerun upgrade');
 			}
 		}
 		await backupVault(journal, {
@@ -1279,14 +1301,14 @@ export default async function upgrade(
 			onSqliteRetry: executionOptions.hooks?.onSqliteRetry,
 		});
 		if (readFileSync(yamlPath, 'utf-8') !== yamlSource) {
-			throw new Error('lifeos.yaml 与升级计划不一致，请重新执行 upgrade');
+			throw new Error('lifeos.yaml does not match the upgrade plan; rerun upgrade');
 		}
 		advanceCutover(journalPath, journal, 'prepared');
 		await executionOptions.hooks?.afterBackupPrepared?.();
 		// 在任何 Vault 改写前统一校验写集，再补充项目全树与外部 scope map 的 CAS。
 		assertCutoverSourceUnchanged(journal);
 		if (readFileSync(yamlPath, 'utf-8') !== yamlSource) {
-			throw new Error('lifeos.yaml 与升级计划不一致，请重新执行 upgrade');
+			throw new Error('lifeos.yaml does not match the upgrade plan; rerun upgrade');
 		}
 		if (plan.scopeMap) assertScopeMapPlanCurrent(plan.scopeMap);
 		const markVaultMutation = (): void => {
@@ -1296,7 +1318,7 @@ export default async function upgrade(
 			beforeWrite: markVaultMutation,
 		});
 		if (JSON.stringify(appliedProjects.catalog) !== JSON.stringify(plan.projectIds.catalog)) {
-			throw new Error('项目 id 应用结果与升级计划不一致');
+			throw new Error('Applied project id results do not match the upgrade plan');
 		}
 		if (plan.scopeMap) {
 			persistScopeMap(plan.scopeMap, explicitScopeMap, () => {
@@ -1348,7 +1370,7 @@ export default async function upgrade(
 		// unreadable/invalid dictionary aborts the upgrade (fail closed).
 		const dict = loadCustomDictIfPresent(runtimeConfig);
 		if (!dict.loaded && dict.error !== undefined) {
-			throw new Error(`custom_dict.txt 加载失败，已中止重建：${dict.error}`);
+			throw new Error(`Failed to load custom_dict.txt; rebuild aborted: ${dict.error}`);
 		}
 		// Dropping all scan state forces the full scan to re-index each
 		// file (a matching scan state would short-circuit as unchanged).
@@ -1420,10 +1442,13 @@ export default async function upgrade(
 		retainOnlyCutoverBundle(targetPath, journal.cutover_id);
 		releaseCutoverLock(targetPath, cutoverLock.token);
 		for (const change of plan.projectIds.changes) {
-			log(green('✔'), `已为项目写入稳定 id：${change.relativePath} → ${change.id}`);
+			log(green('✔'), `Assigned stable project id: ${change.relativePath} → ${change.id}`);
 		}
 		for (const binding of plan.discoveredBindings) {
-			log(green('✔'), `已自动绑定 repository：${binding.key} → ${binding.roots.join('、')}`);
+			log(
+				green('✔'),
+				`Bound repository automatically: ${binding.key} → ${binding.roots.join(', ')}`,
+			);
 		}
 		log(green('✔'), bold('LifeOS vault upgraded atomically'));
 		return {
@@ -1467,7 +1492,7 @@ export default async function upgrade(
 		} catch (restoreError) {
 			throw new AggregateError(
 				[error, restoreError],
-				'升级失败且自动恢复失败；请使用 cutover bundle 手工恢复',
+				'Upgrade and automatic recovery both failed; use the cutover bundle for manual recovery',
 			);
 		}
 		throw error;

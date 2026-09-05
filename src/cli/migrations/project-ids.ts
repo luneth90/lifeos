@@ -100,14 +100,18 @@ function scanMarkdown(vaultRoot: string, projectsRoot: string): MarkdownSnapshot
 			const filePath = join(directory, entry);
 			const stat = lstatSync(filePath);
 			if (stat.isSymbolicLink()) {
-				throw new Error(`项目目录包含符号链接，拒绝自动配置项目 id：${filePath}`);
+				throw new Error(
+					`Project directory contains a symbolic link; refusing to configure project ID automatically: ${filePath}`,
+				);
 			}
 			if (stat.isDirectory()) {
 				visit(filePath);
 				continue;
 			}
 			if (!stat.isFile()) {
-				throw new Error(`项目目录包含非普通文件，拒绝自动配置项目 id：${filePath}`);
+				throw new Error(
+					`Project directory contains a non-regular file; refusing to configure project ID automatically: ${filePath}`,
+				);
 			}
 			if (extname(entry).toLowerCase() !== '.md') continue;
 			const content = readFileSync(filePath, 'utf8');
@@ -129,20 +133,20 @@ function parseFrontmatter(file: MarkdownSnapshot): ParsedFrontmatter | null {
 		file.content.startsWith('---') || file.content.startsWith('\uFEFF---');
 	if (!hasOpeningDelimiter) return null;
 	const match = FRONTMATTER.exec(file.content);
-	if (!match) throw new Error(`项目文件 frontmatter 未正确闭合：${file.filePath}`);
+	if (!match) throw new Error(`Project file frontmatter is not closed correctly: ${file.filePath}`);
 	const yamlSource = match[3] ?? '';
 	const document = parseDocument(yamlSource, { keepSourceTokens: true });
 	if (document.errors.length > 0) {
 		const reason = document.errors.map((error) => error.message).join('\n');
-		throw new Error(`项目文件 frontmatter YAML 非法：${file.filePath}\n${reason}`);
+		throw new Error(`Project file frontmatter contains invalid YAML: ${file.filePath}\n${reason}`);
 	}
 	const value: unknown = document.toJS();
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		throw new Error(`项目文件 frontmatter 必须是 YAML 对象：${file.filePath}`);
+		throw new Error(`Project file frontmatter must be a YAML object: ${file.filePath}`);
 	}
 	const metadata = value as Record<string, unknown>;
 	if (metadata.type !== undefined && typeof metadata.type !== 'string') {
-		throw new Error(`项目文件 frontmatter 的 type 必须是字符串：${file.filePath}`);
+		throw new Error(`Project file frontmatter type must be a string: ${file.filePath}`);
 	}
 	let emptyIdRange: ParsedFrontmatter['emptyIdRange'];
 	if (
@@ -150,14 +154,16 @@ function parseFrontmatter(file: MarkdownSnapshot): ParsedFrontmatter | null {
 		(metadata.id === null || metadata.id === '')
 	) {
 		if (!isMap(document.contents)) {
-			throw new Error(`项目文件 frontmatter 的 id 不是顶层映射字段：${file.filePath}`);
+			throw new Error(
+				`Project file frontmatter id is not a top-level mapping field: ${file.filePath}`,
+			);
 		}
 		const idPairs = document.contents.items.filter(
 			(pair) => isScalar(pair.key) && pair.key.value === 'id',
 		);
 		const range = idPairs[0]?.value?.range;
 		if (idPairs.length !== 1 || !range) {
-			throw new Error(`无法安全定位项目的空 id 字段：${file.filePath}`);
+			throw new Error(`Unable to locate the empty project id field safely: ${file.filePath}`);
 		}
 		emptyIdRange = { start: range[0], end: range[1] };
 	}
@@ -167,17 +173,17 @@ function parseFrontmatter(file: MarkdownSnapshot): ParsedFrontmatter | null {
 function validateExistingId(value: unknown, path: string): string | undefined {
 	if (value === undefined || value === null || value === '') return undefined;
 	if (typeof value !== 'string' || value !== value.trim()) {
-		throw new Error(`项目 id 必须是无首尾空白的字符串：${path}`);
+		throw new Error(`Project id must be a string without leading or trailing whitespace: ${path}`);
 	}
 	if (
 		value === 'Project_Template' ||
 		value.includes('{{') ||
 		value.toLowerCase().includes('placeholder')
 	) {
-		throw new Error(`项目使用占位 id：${path}`);
+		throw new Error(`Project uses a placeholder id: ${path}`);
 	}
 	if (!PORTABLE_PROJECT_ID.test(value)) {
-		throw new Error(`项目 id 必须是可移植的小写 ASCII 标识符：${value}（${path}）`);
+		throw new Error(`Project id must be a portable lowercase ASCII identifier: ${value} (${path})`);
 	}
 	return value;
 }
@@ -230,7 +236,9 @@ function insertProjectId(record: ProjectRecord, id: string): string {
 		contentHash: sha256(updated),
 	});
 	if (reparsed?.metadata.id !== id) {
-		throw new Error(`无法在不重写 frontmatter 的情况下安全添加项目 id：${record.file.filePath}`);
+		throw new Error(
+			`Unable to add a project id safely without rewriting frontmatter: ${record.file.filePath}`,
+		);
 	}
 	return updated;
 }
@@ -256,7 +264,7 @@ function catalogFor(
 	return records
 		.map((record) => {
 			const id = record.id ?? record.generatedId;
-			if (!id) throw new Error(`项目缺少计划 id：${record.file.filePath}`);
+			if (!id) throw new Error(`Project is missing its planned id: ${record.file.filePath}`);
 			const parent = dirname(record.file.filePath);
 			const paths = [record.file.relativePath];
 			if (parent !== projectsRoot) paths.push(portableRelative(vaultRoot, parent));
@@ -284,7 +292,7 @@ function buildPlan(vaultRootInput: string, projectsDirectory: string): ProjectId
 		const id = validateExistingId(frontmatter.metadata.id, file.filePath);
 		if (id) {
 			const existing = existingIds.get(id);
-			if (existing) throw new Error(`项目 id 重复：${id}（${existing}、${file.filePath}）`);
+			if (existing) throw new Error(`Duplicate project id: ${id} (${existing}, ${file.filePath})`);
 			existingIds.set(id, file.filePath);
 		}
 		records.push({ file, frontmatter, id });
@@ -390,24 +398,27 @@ export function applyProjectIdPlan(
 	options: ApplyProjectIdPlanOptions = {},
 ): AppliedProjectIds {
 	const internal = internalPlans.get(plan);
-	if (!internal) throw new Error('项目 id 计划不是由当前进程生成，拒绝应用');
+	if (!internal)
+		throw new Error(
+			'Project id plan was not generated by the current process; refusing to apply it',
+		);
 	const current = buildPlan(plan.vaultRoot, internal.projectsDirectory);
 	const currentInternal = internalPlans.get(current) as InternalPlan;
 	if (currentInternal.snapshotHash !== internal.snapshotHash) {
-		throw new Error('项目文件在生成 id 计划后发生变化，请重新生成计划');
+		throw new Error('Project files changed after the id plan was generated; regenerate the plan');
 	}
 	if (JSON.stringify(current.changes) !== JSON.stringify(plan.changes)) {
-		throw new Error('项目 id 计划已过期，请重新生成计划');
+		throw new Error('Project id plan has expired; regenerate the plan');
 	}
 
 	for (const write of internal.writes) {
 		const safePath = assertVaultPathSafe(plan.vaultRoot, write.file.filePath);
 		const stat = lstatSync(safePath);
 		if (stat.isSymbolicLink() || !stat.isFile()) {
-			throw new Error(`项目文件不再是普通文件：${safePath}`);
+			throw new Error(`Project file is no longer a regular file: ${safePath}`);
 		}
 		if (sha256(readFileSync(safePath)) !== write.file.contentHash) {
-			throw new Error(`项目文件在应用 id 前发生变化：${safePath}`);
+			throw new Error(`Project file changed before its id was applied: ${safePath}`);
 		}
 	}
 	if (internal.writes.length > 0) options.beforeWrite?.();
@@ -417,7 +428,7 @@ export function applyProjectIdPlan(
 
 	const applied = buildPlan(plan.vaultRoot, internal.projectsDirectory);
 	if (applied.changes.length > 0) {
-		throw new Error('项目 id 自动配置后仍存在未应用的变更');
+		throw new Error('Unapplied changes remain after automatic project id configuration');
 	}
 	return {
 		updated: internal.writes.map((write) => write.file.filePath),

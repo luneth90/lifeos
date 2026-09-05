@@ -71,7 +71,7 @@ describe('global hard 运行时安全保险丝', () => {
 			thrown = error;
 		}
 		expect(thrown).toBeInstanceOf(GlobalHardRuleLimitError);
-		expect((thrown as Error).message).toContain('tokens 未计算');
+		expect((thrown as Error).message).toContain('tokens not calculated');
 		expect(db.prepare('SELECT COUNT(*) AS count FROM memory_items').get()).toEqual({ count: 0 });
 	});
 

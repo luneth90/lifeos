@@ -121,7 +121,7 @@ export function parseMarkdown(content: string, fileName: string): ParsedMarkdown
 	try {
 		parsedFrontmatter = parseYaml(yamlText);
 	} catch (error) {
-		console.warn('[lifeos] YAML 解析失败:', error);
+		console.warn('[lifeos] Failed to parse YAML:', error);
 		return null;
 	}
 	if (
@@ -386,7 +386,7 @@ function normalizeRelative(vaultRoot: string, filePath: string): string {
 	const absolute = isAbsolute(filePath) ? resolve(filePath) : resolve(root, filePath);
 	const rel = relative(root, absolute).replace(/\\/g, '/');
 	if (!rel || rel === '..' || rel.startsWith('../')) {
-		throw new Error(`文件路径不在 Vault 内：${filePath}`);
+		throw new Error(`File path is outside the Vault: ${filePath}`);
 	}
 	return rel;
 }

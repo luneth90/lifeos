@@ -71,7 +71,7 @@ interface RuntimeReceiptOverride {
 
 function assertKnownBackupFormat(journal: CutoverJournal): void {
 	if (journal.backup_format !== undefined && journal.backup_format !== WRITE_SET_BACKUP_FORMAT) {
-		throw new Error(`cutover backup_format 不受支持：${String(journal.backup_format)}`);
+		throw new Error(`Unsupported cutover backup_format: ${String(journal.backup_format)}`);
 	}
 }
 
@@ -97,7 +97,7 @@ function fsyncTree(path: string): void {
 		}
 		return;
 	}
-	if (!stat.isDirectory()) throw new Error(`cutover 包含不支持的文件类型：${path}`);
+	if (!stat.isDirectory()) throw new Error(`Cutover contains an unsupported file type: ${path}`);
 	for (const entry of readdirSorted(path)) fsyncTree(join(path, entry));
 	fsyncDirectory(path);
 }
@@ -167,7 +167,7 @@ export function advanceCutover(
 	error?: string,
 ): void {
 	if (!CUTOVER_TRANSITIONS[journal.state].has(state)) {
-		throw new Error(`非法 cutover 状态转换：${journal.state} → ${state}`);
+		throw new Error(`Invalid cutover state transition: ${journal.state} → ${state}`);
 	}
 	journal.state = state;
 	if (error) journal.error = error;
@@ -183,17 +183,17 @@ function standaloneRuntimeReceiptOverride(
 	const requested = resolve(path);
 	const relativePath = relative(root, requested).replace(/\\/g, '/');
 	if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
-		throw new Error('runtime receipt 必须位于待备份 Vault 内');
+		throw new Error('Runtime receipt must be inside the Vault being backed up');
 	}
 	const stat = lstatSync(requested);
 	if (stat.isSymbolicLink() || !stat.isFile() || realpathSync.native(requested) !== requested) {
-		throw new Error('runtime receipt 必须是 Vault 内普通文件');
+		throw new Error('Runtime receipt must be a regular file inside the Vault');
 	}
 	let source: Record<string, unknown>;
 	try {
 		source = JSON.parse(readFileSync(requested, 'utf-8')) as Record<string, unknown>;
 	} catch {
-		throw new Error('runtime receipt 不是有效 JSON');
+		throw new Error('Runtime receipt is not valid JSON');
 	}
 	if (
 		source.contract_version !== 2 ||
@@ -205,7 +205,7 @@ function standaloneRuntimeReceiptOverride(
 		typeof source.package_sha256 !== 'string' ||
 		!/^[a-f0-9]{64}$/.test(source.package_sha256)
 	) {
-		throw new Error('runtime receipt 无法转换为独立回滚收据');
+		throw new Error('Runtime receipt cannot be converted to a standalone rollback receipt');
 	}
 	if (source.kind === 'fresh-install') return null;
 	const value = Object.fromEntries(
@@ -220,7 +220,7 @@ export async function backupVault(
 	journal: CutoverJournal,
 	options: BackupVaultOptions = {},
 ): Promise<void> {
-	if (existsSync(journal.backup_path)) throw new Error('cutover backup 已存在');
+	if (existsSync(journal.backup_path)) throw new Error('Cutover backup already exists');
 	const receiptOverride = standaloneRuntimeReceiptOverride(journal, options.runtimeReceiptPath);
 	if (options.targets) {
 		const result = await backupWriteSet({
@@ -261,27 +261,28 @@ export async function backupVault(
 	);
 	const backupHash = treeSha256(journal.backup_path);
 	if (sourceHash !== finalSourceHash || expectedBackupHash !== backupHash) {
-		throw new Error('Vault 在备份期间发生变化，拒绝进入切换阶段');
+		throw new Error('Vault changed during backup; refusing to enter the cutover phase');
 	}
 	journal.backup_sha256 = backupHash;
 	journal.backup_receipt_detached = receiptOverride !== null;
 }
 
 function controlledBackup(journal: CutoverJournal): { root: string; backup: string } {
-	if (!isValidCutoverId(journal.cutover_id)) throw new Error('cutover id 非法');
+	if (!isValidCutoverId(journal.cutover_id)) throw new Error('Invalid cutover ID');
 	const root = canonicalVaultLocation(journal.vault_root);
 	if (root !== resolve(journal.vault_root))
-		throw new Error('cutover Vault 根目录必须是规范真实路径');
+		throw new Error('Cutover Vault root must be a canonical real path');
 	const expectedBackup = join(cutoverRoot(root), journal.cutover_id, 'vault');
 	const requestedBackup = resolve(journal.backup_path);
-	if (requestedBackup !== expectedBackup) throw new Error('cutover backup 不在受控目录');
-	if (!existsSync(requestedBackup)) throw new Error('cutover backup 不存在');
+	if (requestedBackup !== expectedBackup)
+		throw new Error('Cutover backup is outside the controlled directory');
+	if (!existsSync(requestedBackup)) throw new Error('Cutover backup does not exist');
 	const backupStat = lstatSync(requestedBackup);
 	if (backupStat.isSymbolicLink() || !backupStat.isDirectory()) {
-		throw new Error('cutover backup 不是安全目录');
+		throw new Error('Cutover backup is not a safe directory');
 	}
 	const backup = realpathSync.native(requestedBackup);
-	if (backup !== expectedBackup) throw new Error('cutover backup 真实路径不匹配');
+	if (backup !== expectedBackup) throw new Error('Cutover backup real path does not match');
 	return { root, backup };
 }
 
@@ -289,7 +290,7 @@ function ordinaryDirectoryExists(path: string, label: string): boolean {
 	try {
 		const stat = lstatSync(path);
 		if (stat.isSymbolicLink() || !stat.isDirectory()) {
-			throw new Error(`${label} 不是安全目录：${path}`);
+			throw new Error(`${label} is not a safe directory: ${path}`);
 		}
 		return true;
 	} catch (error) {
@@ -302,7 +303,7 @@ export function restoreVault(journal: CutoverJournal): void {
 	const { root, backup } = controlledBackup(journal);
 	assertKnownBackupFormat(journal);
 	if (journal.backup_format === WRITE_SET_BACKUP_FORMAT) {
-		if (!journal.backup_sha256) throw new Error('cutover 写集备份哈希缺失');
+		if (!journal.backup_sha256) throw new Error('Cutover write-set backup hash is missing');
 		restoreWriteSet({
 			vaultRoot: root,
 			backupPath: backup,
@@ -313,7 +314,7 @@ export function restoreVault(journal: CutoverJournal): void {
 	}
 	const relativeBackup = relative(root, backup);
 	if (!existsSync(join(backup, 'lifeos.yaml')) || !journal.backup_sha256) {
-		throw new Error('cutover backup 无效');
+		throw new Error('Cutover backup is invalid');
 	}
 	if (
 		!isAbsolute(root) ||
@@ -321,23 +322,23 @@ export function restoreVault(journal: CutoverJournal): void {
 		relativeBackup === '' ||
 		!relativeBackup.startsWith('..')
 	) {
-		throw new Error('拒绝从 Vault 内部恢复');
+		throw new Error('Refusing to restore from inside the Vault');
 	}
 	if (treeSha256(backup) !== journal.backup_sha256) {
-		throw new Error('cutover backup 哈希校验失败');
+		throw new Error('Cutover backup hash verification failed');
 	}
 	const parent = dirname(root);
 	const name = basename(root);
 	const staging = join(parent, `.${name}.restore-${journal.cutover_id}`);
 	const displaced = join(parent, `.${name}.previous-${journal.cutover_id}`);
 	let rootExists = ordinaryDirectoryExists(root, 'Vault');
-	let stagingExists = ordinaryDirectoryExists(staging, '恢复 staging');
-	let displacedExists = ordinaryDirectoryExists(displaced, '恢复 previous');
+	let stagingExists = ordinaryDirectoryExists(staging, 'Restore staging');
+	let displacedExists = ordinaryDirectoryExists(displaced, 'Restore previous');
 
 	// 上次进程可能在两次 rename 之间退出。优先完成已经校验过的 staging 切换。
 	if (!rootExists && stagingExists) {
 		if (treeSha256(staging) !== journal.backup_sha256) {
-			throw new Error('残留恢复 staging 哈希校验失败');
+			throw new Error('Residual restore staging hash verification failed');
 		}
 		fsyncTree(staging);
 		fsyncDirectory(parent);
@@ -353,7 +354,8 @@ export function restoreVault(journal: CutoverJournal): void {
 		rootExists = true;
 		displacedExists = false;
 	}
-	if (!rootExists) throw new Error('Vault 与恢复残留均不存在，需要手工恢复');
+	if (!rootExists)
+		throw new Error('Neither the Vault nor restore remnants exist; manual recovery is required');
 	if (!stagingExists && !displacedExists && treeSha256(root) === journal.backup_sha256) {
 		return;
 	}
@@ -361,13 +363,15 @@ export function restoreVault(journal: CutoverJournal): void {
 	// staging 已换入、previous 尚未清理时，校验完成即可收尾。
 	if (displacedExists) {
 		if (treeSha256(root) !== journal.backup_sha256) {
-			throw new Error('恢复残留状态冲突；当前 Vault 与 backup 哈希不一致');
+			throw new Error(
+				'Restore remnant state conflict; current Vault hash does not match the backup',
+			);
 		}
 		fsyncTree(root);
 		fsyncDirectory(parent);
 		if (stagingExists) {
 			if (treeSha256(staging) !== journal.backup_sha256) {
-				throw new Error('恢复残留 staging 哈希校验失败');
+				throw new Error('Restore remnant staging hash verification failed');
 			}
 			rmSync(staging, { recursive: true, force: true });
 		}
@@ -385,7 +389,7 @@ export function restoreVault(journal: CutoverJournal): void {
 				verbatimSymlinks: true,
 			});
 		} catch (error) {
-			if (ordinaryDirectoryExists(staging, '恢复 staging')) {
+			if (ordinaryDirectoryExists(staging, 'Restore staging')) {
 				rmSync(staging, { recursive: true, force: true });
 			}
 			throw error;
@@ -395,10 +399,10 @@ export function restoreVault(journal: CutoverJournal): void {
 	fsyncTree(staging);
 	fsyncDirectory(parent);
 	if (!stagingExists || treeSha256(staging) !== journal.backup_sha256) {
-		if (ordinaryDirectoryExists(staging, '恢复 staging')) {
+		if (ordinaryDirectoryExists(staging, 'Restore staging')) {
 			rmSync(staging, { recursive: true, force: true });
 		}
-		throw new Error('恢复 staging 哈希校验失败');
+		throw new Error('Restore staging hash verification failed');
 	}
 
 	renameSync(root, displaced);
@@ -416,7 +420,7 @@ export function restoreVault(journal: CutoverJournal): void {
 		renameSync(root, invalid);
 		renameSync(displaced, root);
 		fsyncDirectory(parent);
-		throw new Error(`恢复后哈希校验失败；无效副本保留于 ${invalid}`);
+		throw new Error(`Post-restore hash verification failed; invalid copy retained at ${invalid}`);
 	}
 	rmSync(displaced, { recursive: true, force: true });
 	fsyncDirectory(parent);
@@ -424,7 +428,7 @@ export function restoreVault(journal: CutoverJournal): void {
 
 export function assertVaultMatchesCutoverBackup(journal: CutoverJournal): void {
 	if (!/^[a-f0-9]{64}$/.test(journal.backup_sha256 ?? '')) {
-		throw new Error('cutover backup 哈希缺失或非法');
+		throw new Error('Cutover backup hash is missing or invalid');
 	}
 	const { root, backup } = controlledBackup(journal);
 	assertKnownBackupFormat(journal);
@@ -438,10 +442,10 @@ export function assertVaultMatchesCutoverBackup(journal: CutoverJournal): void {
 		return;
 	}
 	if (treeSha256(backup) !== journal.backup_sha256) {
-		throw new Error('cutover backup 哈希校验失败');
+		throw new Error('Cutover backup hash verification failed');
 	}
 	if (treeSha256(root) !== journal.backup_sha256) {
-		throw new Error('恢复后的 Vault 与 cutover backup 哈希不一致');
+		throw new Error('Restored Vault hash does not match the cutover backup');
 	}
 }
 
@@ -449,7 +453,7 @@ export function assertCutoverSourceUnchanged(journal: CutoverJournal): void {
 	const { root, backup } = controlledBackup(journal);
 	assertKnownBackupFormat(journal);
 	if (journal.backup_format !== WRITE_SET_BACKUP_FORMAT || !journal.backup_sha256) {
-		throw new Error('当前 cutover 不是可校验源状态的写集备份');
+		throw new Error('Current cutover is not a write-set backup with a verifiable source state');
 	}
 	assertWriteSetSourceUnchanged({
 		vaultRoot: root,
@@ -467,20 +471,20 @@ function controlledCutoverBundle(
 	vaultRoot: string,
 	cutoverId: string,
 ): { bundlePath: string; journal: CutoverJournal } {
-	if (!isValidCutoverId(cutoverId)) throw new Error('cutover id 非法');
+	if (!isValidCutoverId(cutoverId)) throw new Error('Invalid cutover ID');
 	const root = canonicalVaultLocation(vaultRoot);
 	const bundlePath = join(cutoverRoot(root), cutoverId);
 	const bundleStat = lstatSync(bundlePath);
 	if (bundleStat.isSymbolicLink() || !bundleStat.isDirectory()) {
-		throw new Error(`cutover bundle 不是安全目录：${bundlePath}`);
+		throw new Error(`Cutover bundle is not a safe directory: ${bundlePath}`);
 	}
 	if (realpathSync.native(bundlePath) !== bundlePath) {
-		throw new Error(`cutover bundle 路径经过符号链接：${bundlePath}`);
+		throw new Error(`Cutover bundle path traverses a symbolic link: ${bundlePath}`);
 	}
 	const journalPath = join(bundlePath, 'journal.json');
 	const journalStat = lstatSync(journalPath);
 	if (journalStat.isSymbolicLink() || !journalStat.isFile()) {
-		throw new Error(`cutover journal 不是普通文件：${journalPath}`);
+		throw new Error(`Cutover journal is not a regular file: ${journalPath}`);
 	}
 	const journal = readCutoverJournal(journalPath);
 	if (
@@ -488,7 +492,7 @@ function controlledCutoverBundle(
 		canonicalVaultLocation(journal.vault_root) !== root ||
 		resolve(journal.backup_path) !== join(bundlePath, 'vault')
 	) {
-		throw new Error(`cutover bundle 身份校验失败：${bundlePath}`);
+		throw new Error(`Cutover bundle identity verification failed: ${bundlePath}`);
 	}
 	return { bundlePath, journal };
 }
@@ -498,7 +502,7 @@ export function retainOnlyCutoverBundle(vaultRoot: string, keepCutoverId: string
 	const directory = cutoverRoot(root);
 	const keep = controlledCutoverBundle(root, keepCutoverId);
 	if (!/^[a-f0-9]{64}$/.test(keep.journal.backup_sha256 ?? '')) {
-		throw new Error('保留的 cutover backup 哈希缺失或非法');
+		throw new Error('Retained cutover backup hash is missing or invalid');
 	}
 	const { backup } = controlledBackup(keep.journal);
 	assertKnownBackupFormat(keep.journal);
@@ -510,7 +514,7 @@ export function retainOnlyCutoverBundle(vaultRoot: string, keepCutoverId: string
 			backupSha256: keep.journal.backup_sha256 as string,
 		});
 	} else if (treeSha256(backup) !== keep.journal.backup_sha256) {
-		throw new Error('保留的 cutover backup 哈希校验失败');
+		throw new Error('Retained cutover backup hash verification failed');
 	}
 	const removed: string[] = [];
 	for (const entry of readdirSorted(directory)) {
@@ -545,7 +549,7 @@ function treeSha256(root: string, contentOverrides?: ReadonlyMap<string, Buffer>
 			for (const entry of readdirSorted(path)) visit(join(path, entry));
 			return;
 		}
-		if (!stat.isFile()) throw new Error(`Vault 包含不支持的文件类型：${path}`);
+		if (!stat.isFile()) throw new Error(`Vault contains an unsupported file type: ${path}`);
 		const content = contentOverrides?.get(rel) ?? readFileSync(path);
 		hash.update(`file\0${rel}\0${content.length}\0`);
 		hash.update(content);

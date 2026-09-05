@@ -195,12 +195,12 @@ describe('显式迁移到 Schema V4', () => {
 				preparedAt: '2026-07-21T00:00:00.000Z',
 				scopeMap: [common],
 			}),
-		).toThrow(/event 必须归档/);
+		).toThrow(/event must be archived/);
 		expect(() =>
 			migrateToV4(db, {
 				preparedAt: '2026-07-21T00:00:00.000Z',
 				scopeMap: [{ ...common, status: 'archived' }],
 			}),
-		).toThrow(/归档元数据不完整/);
+		).toThrow(/incomplete archive metadata/);
 	});
 });

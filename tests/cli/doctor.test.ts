@@ -290,9 +290,9 @@ describe('lifeos doctor', () => {
 			expect(result.passed).toBe(false);
 			const check = result.checks.find((item) => item.name === 'project ids');
 			expect(check).toMatchObject({ status: 'fail' });
-			expect(check?.detail).toContain('缺少 id');
-			expect(check?.detail).toContain('重复 id duplicate');
-			expect(check?.detail).toContain('不是可移植的小写 ASCII 标识符');
+			expect(check?.detail).toContain('missing id');
+			expect(check?.detail).toContain('duplicate id duplicate');
+			expect(check?.detail).toContain('not a portable lowercase ASCII identifier');
 		} finally {
 			cleanup();
 		}
@@ -365,7 +365,7 @@ describe('lifeos doctor', () => {
 				const hygiene = result.checks.find((check) => check.name === 'database Git hygiene');
 				expect(result.passed).toBe(true);
 				expect(hygiene).toMatchObject({ status: 'warn' });
-				expect(hygiene?.detail).toContain('已被 Git 跟踪');
+				expect(hygiene?.detail).toContain('tracked by Git');
 				expect(hygiene?.detail).toContain(walRelativePath);
 				expect(readFileSync(ignorePath, 'utf-8')).toBe(ignoreBefore);
 
@@ -463,14 +463,16 @@ describe('lifeos doctor', () => {
 				.run(content, now, now);
 			const itemId = Number(inserted.lastInsertRowid);
 
-			expect(() => memoryStartup({ vaultRoot: dir })).toThrow(/全局 hard 规则触发运行时安全上限/);
+			expect(() => memoryStartup({ vaultRoot: dir })).toThrow(
+				/Global hard rules exceed runtime safety limits/,
+			);
 			const result = await doctorCommand([dir]);
 			const safety = result.checks.find((check) => check.name === 'global hard runtime safety');
 			expect(safety).toMatchObject({ status: 'fail' });
-			expect(safety?.detail).toContain(`Vault=${JSON.stringify(dir)}`);
+			expect(safety?.detail).toContain(`vault=${JSON.stringify(dir)}`);
 			expect(safety?.detail).toContain(`item_id=${itemId}`);
 			expect(safety?.detail).toContain('lifeos rules archive');
-			expect(safety?.detail).toContain('reason=缩减全局 hard 规则');
+			expect(safety?.detail).toContain('reason=reduce global hard rules');
 			expect(safety?.detail).not.toContain(content);
 			expect(safety?.detail?.length).toBeLessThan(1_000);
 

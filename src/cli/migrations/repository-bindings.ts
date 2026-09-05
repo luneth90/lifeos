@@ -327,7 +327,7 @@ export function discoverRepositoryBindings(
 	options: DiscoverRepositoryBindingsOptions,
 ): RepositoryBindingDiscoveryResult {
 	if (!existsSync(options.vaultRoot) || !statSync(options.vaultRoot).isDirectory()) {
-		throw new Error(`Vault 根目录不存在或不是目录：${options.vaultRoot}`);
+		throw new Error(`Vault root does not exist or is not a directory: ${options.vaultRoot}`);
 	}
 	const vaultRoot = realpathSync.native(options.vaultRoot);
 	const existing = normalizeExistingBindings(options.existingBindings ?? {});
@@ -354,14 +354,14 @@ export function discoverRepositoryBindings(
 				ambiguities.push(
 					ambiguity('explicit_binding_conflict', [record], {
 						repositoryRoots: matchingExplicitKeys.flatMap((key) => existing[key] ?? []),
-						message: `槽位 ${record.item.slotKey} 同时匹配多个显式 repository key：${matchingExplicitKeys.join('、')}`,
+						message: `Slot ${record.item.slotKey} matches multiple explicit repository keys: ${matchingExplicitKeys.join(', ')}`,
 					}),
 				);
 				continue;
 			}
 			ambiguities.push(
 				ambiguity('missing_path_evidence', [record], {
-					message: `${record.item.slotKey} 没有 Vault 外的绝对路径证据`,
+					message: `${record.item.slotKey} has no absolute-path evidence outside the Vault`,
 				}),
 			);
 			continue;
@@ -377,8 +377,8 @@ export function discoverRepositoryBindings(
 						candidatePaths: [item.path],
 						message:
 							resolution.status === 'path_not_found'
-								? `路径不存在，不能自动绑定 repository：${item.path}`
-								: `路径不属于可解析的 Git 仓库：${item.path}`,
+								? `Path does not exist; repository cannot be bound automatically: ${item.path}`
+								: `Path does not belong to a resolvable Git repository: ${item.path}`,
 					}),
 				);
 				continue;
@@ -392,7 +392,7 @@ export function discoverRepositoryBindings(
 					ambiguity('path_not_found', [record], {
 						candidatePaths: [item.path],
 						repositoryRoots: [resolution.root],
-						message: `Git 返回的仓库根目录不存在：${resolution.root}`,
+						message: `Repository root returned by Git does not exist: ${resolution.root}`,
 					}),
 				);
 				continue;
@@ -403,7 +403,7 @@ export function discoverRepositoryBindings(
 					ambiguity('vault_repository', [record], {
 						candidatePaths: [item.path],
 						repositoryRoots: [root],
-						message: `候选 Git 根目录与 Vault 重叠，拒绝将其当作源码仓库：${root}`,
+						message: `Candidate Git root overlaps the Vault; refusing to use it as a source repository: ${root}`,
 					}),
 				);
 				continue;
@@ -416,7 +416,7 @@ export function discoverRepositoryBindings(
 				ambiguity('multiple_repositories', [record], {
 					candidatePaths: evidence.map(({ path }) => path),
 					repositoryRoots: [...roots],
-					message: `${record.item.slotKey} 同时指向多个 Git 仓库，不能自动选择`,
+					message: `${record.item.slotKey} points to multiple Git repositories; unable to select automatically`,
 				}),
 			);
 			continue;
@@ -428,7 +428,7 @@ export function discoverRepositoryBindings(
 			ambiguities.push(
 				ambiguity('explicit_binding_conflict', [record], {
 					repositoryRoots: [root],
-					message: `仓库根目录已被多个显式 repository key 绑定：${explicitKeys.join('、')}`,
+					message: `Repository root is bound by multiple explicit repository keys: ${explicitKeys.join(', ')}`,
 				}),
 			);
 			continue;
@@ -442,7 +442,7 @@ export function discoverRepositoryBindings(
 			ambiguities.push(
 				ambiguity('repository_key_unavailable', [record], {
 					repositoryRoots: [root],
-					message: `无法从 Git 根目录生成可移植 repository key：${root}`,
+					message: `Unable to generate a portable repository key from Git root: ${root}`,
 				}),
 			);
 			continue;
@@ -452,7 +452,7 @@ export function discoverRepositoryBindings(
 				ambiguity('repository_key_mismatch', [record], {
 					repositoryRoots: [root],
 					proposedKey: key,
-					message: `槽位标识 ${record.hint} 与 Git 根目录标识 ${key} 不一致`,
+					message: `Slot identifier ${record.hint} does not match Git root identifier ${key}`,
 				}),
 			);
 			continue;
@@ -462,7 +462,7 @@ export function discoverRepositoryBindings(
 				ambiguity('explicit_binding_conflict', [record], {
 					repositoryRoots: [root, ...(existing[key] ?? [])],
 					proposedKey: key,
-					message: `显式 repository key ${key} 已绑定其他路径，自动发现不会覆盖`,
+					message: `Explicit repository key ${key} is already bound to another path; automatic discovery will not overwrite it`,
 				}),
 			);
 			continue;
@@ -487,7 +487,7 @@ export function discoverRepositoryBindings(
 					{
 						repositoryRoots: roots,
 						proposedKey: key,
-						message: `自动生成的 repository key ${key} 对应多个 Git 根目录，拒绝猜测`,
+						message: `Automatically generated repository key ${key} maps to multiple Git roots; refusing to guess`,
 					},
 				),
 			);
