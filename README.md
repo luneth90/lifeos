@@ -173,10 +173,12 @@ memory_bootstrap
 | **OpenCode** CLI / Desktop | `opencode.json` | macOS CLI / Desktop、Linux CLI / Desktop、Windows Desktop 已验证 |
 | **Grok Build** | `.mcp.json`（兼容加载 Claude Code 格式） | macOS / Linux 已验证 |
 | **OMP (Oh My Pi)** CLI | `.mcp.json`（兼容加载 Claude Code 格式） | macOS / Linux 已验证 |
-| **Antigravity** CLI | `.agents/mcp_config.json` | 项目级 MCP 自动注册已支持；Linux 已验证 |
+| **Antigravity** CLI / Desktop | `.agents/plugins/lifeos/`（`plugin.json` + `mcp_config.json`） | 同时支持桌面端（Antigravity 2.0 / IDE）与 CLI（`agy`）；macOS 桌面端 / Linux CLI 已验证 |
 | **DeepSeek Harness (DSH)** | `~/.dsh/cordis.patch.yml`（home 级 patch，所有 profile 生效） | 自动注册已支持；macOS / Linux / Windows 已验证 |
 
 在 Vault 目录下启动任一已支持的客户端即可使用全部技能。表中列出的 Linux 客户端组合均已验证支持；其他未列出的平台或客户端组合尚未验证。
+
+> **Antigravity 支持**：LifeOS 通过项目级插件目录 `.agents/plugins/lifeos/`（含 `plugin.json` 与 `mcp_config.json`）同时支持桌面端（Antigravity 2.0 / IDE）与 CLI（`agy`）。执行 `lifeos init` / `lifeos upgrade` 时会动态解析当前本机的 Node 可执行文件与 `lifeos` 入口路径（通过 `npx` 临时运行时自动回退为 `lifeos`），确保桌面端 GUI 受限 `PATH` 环境下可直接拉起服务；旧版 `.agents/mcp_config.json` 中的 `lifeos` 条目会在升级时自动安全迁移清理。
 
 > **DSH Windows 支持**：DSH 客户端本身支持 Windows，`lifeos init` / `lifeos upgrade` 的 DSH 自动注册为纯跨平台实现。Windows 上 `~/.dsh` 解析为 `%USERPROFILE%\.dsh`（默认 `C:\Users\<用户名>\.dsh`），注册逻辑与 macOS 一致：自动合并 `mcp-lifeos` 插件条目到 `cordis.patch.yml`，并对所有 profile 生效。项目已完成 Windows 跨平台修复（路径分隔符、脚本入口、Python 中文输出等），CI 测试矩阵已覆盖 Windows。
 
