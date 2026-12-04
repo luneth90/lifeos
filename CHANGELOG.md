@@ -1,5 +1,18 @@
 # 更新日志
 
+## 2.5.6 (2026-12-04)
+
+### 改进
+
+- Antigravity 项目级 MCP 注册迁移至插件目录 `.agents/plugins/lifeos/`（含 `plugin.json` 与 `mcp_config.json`），统一支持桌面端（Antigravity 2.0 / IDE）与 CLI（`agy`）
+- Antigravity MCP 启动命令改为在运行时动态解析当前机器的 Node 可执行文件（`process.execPath`）与 `bin/lifeos.js` 入口路径（`_npx` 临时缓存或入口缺失时自动回退为 `lifeos`），解决桌面端 GUI 受限 `PATH` 下无法启动的问题
+- 升级或重新注册时自动安全迁移旧版 `.agents/mcp_config.json`：仅含 `lifeos` 时删除旧文件，包含其他 MCP Server 或顶层配置时只移除 `mcpServers.lifeos`，损坏 JSON 保留原文；新旧路径均纳入 `upgrade` 路径安全校验与 cutover 回滚写集
+- 同步更新中英文 README 与集成测试指南中的 Antigravity 桌面端（Antigravity 2.0 / IDE）与 CLI（`agy`）支持说明
+
+### 测试
+
+- 补充 Antigravity 插件注册、合并保留、运行时路径解析（常规 / `_npx` / 缺失回退）、旧配置安全清理及 `upgrade` 回滚/显式恢复回归测试
+
 ## 2.5.5 (2026-09-05)
 
 ### 改进
