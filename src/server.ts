@@ -681,7 +681,7 @@ server.registerTool(
 			db_path: z.string().default(''),
 			vault_root: z.string().default(''),
 			query: z.string().default(''),
-			filters: z.record(z.string()).optional(),
+			filters: z.record(z.string(), z.string()).optional(),
 			limit: z.number().int().min(1).max(50).default(10),
 		},
 		outputSchema: toolOutputSchemas.memory_query,

@@ -400,7 +400,9 @@ export const lifeosConfigSchema = z
 		installed_versions: z
 			.object({ cli: z.string().optional(), assets: z.string().optional() })
 			.optional(),
-		managed_assets: z.record(z.object({ version: z.string(), sha256: z.string() })).optional(),
+		managed_assets: z
+			.record(z.string(), z.object({ version: z.string(), sha256: z.string() }))
+			.optional(),
 	})
 	.passthrough();
 

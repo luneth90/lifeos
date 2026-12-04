@@ -93,7 +93,7 @@ const scopeHintsSchema = z
 		available_repositories: z.array(z.string()),
 		available_skills: z.array(z.string()),
 		available_tools: z.array(z.string()),
-		tool_bindings: z.record(toolBindingSchema),
+		tool_bindings: z.record(z.string(), toolBindingSchema),
 	})
 	.strict();
 
