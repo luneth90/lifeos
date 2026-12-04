@@ -2,7 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerMcp } from '../../../src/cli/utils/mcp-register.js';
+import {
+	registerMcp,
+	resolveAntigravityMcpEntry,
+} from '../../../src/cli/utils/mcp-register.js';
 
 describe('registerMcp 配置保全', () => {
 	const temporaryRoots: string[] = [];
@@ -101,30 +104,73 @@ command = "two"
 		expect(readFileSync(malformedPath, 'utf-8')).toBe(malformed);
 	});
 
-	it('自动生成并合并 Antigravity 的 .agents/mcp_config.json 配置', async () => {
+	it('自动生成 Antigravity 插件配置（.agents/plugins/lifeos/）且不生成旧路径', async () => {
 		const root = makeRoot();
 		await registerMcp(root, 'replace', { dshHome: join(root, '.absent-dsh') });
 
-		const path = join(root, '.agents', 'mcp_config.json');
-		expect(existsSync(path)).toBe(true);
+		const manifestPath = join(root, '.agents', 'plugins', 'lifeos', 'plugin.json');
+		const mcpPath = join(root, '.agents', 'plugins', 'lifeos', 'mcp_config.json');
+		expect(existsSync(manifestPath)).toBe(true);
+		expect(existsSync(mcpPath)).toBe(true);
+		expect(existsSync(join(root, '.agents', 'mcp_config.json'))).toBe(false);
 
-		const parsed = JSON.parse(readFileSync(path, 'utf-8'));
-		expect(parsed).toEqual({
+		expect(JSON.parse(readFileSync(manifestPath, 'utf-8'))).toEqual({ name: 'lifeos' });
+		expect(JSON.parse(readFileSync(mcpPath, 'utf-8'))).toEqual({
 			mcpServers: {
-				lifeos: {
-					command: 'lifeos',
-					args: ['--vault-root', root],
-				},
+				lifeos: resolveAntigravityMcpEntry(root),
 			},
 		});
 	});
 
-	it('合并 Antigravity 配置时保留现有字段和其他 MCP Server', async () => {
+	it('Antigravity 运行时路径解析：正常安装使用绝对路径，_npx 或入口缺失时回退裸命令', () => {
+		const root = '/tmp/my-notes';
+		expect(
+			resolveAntigravityMcpEntry(root, {
+				execPath: '/custom/node/bin/node',
+				cliEntry: '/custom/node/lib/node_modules/lifeos/bin/lifeos.js',
+				exists: () => true,
+			}),
+		).toEqual({
+			command: '/custom/node/bin/node',
+			args: ['/custom/node/lib/node_modules/lifeos/bin/lifeos.js', '--vault-root', root],
+		});
+
+		expect(
+			resolveAntigravityMcpEntry(root, {
+				execPath: '/custom/node/bin/node',
+				cliEntry: '/Users/alice/.npm/_npx/12345/node_modules/lifeos/bin/lifeos.js',
+				exists: () => true,
+			}),
+		).toEqual({
+			command: 'lifeos',
+			args: ['--vault-root', root],
+		});
+
+		expect(
+			resolveAntigravityMcpEntry(root, {
+				execPath: '/custom/node/bin/node',
+				cliEntry: '/missing/bin/lifeos.js',
+				exists: () => false,
+			}),
+		).toEqual({
+			command: 'lifeos',
+			args: ['--vault-root', root],
+		});
+	});
+
+	it('合并 Antigravity 插件配置时保留现有字段和其他 MCP Server', async () => {
 		const root = makeRoot();
-		const path = join(root, '.agents', 'mcp_config.json');
-		mkdirSync(dirname(path), { recursive: true });
+		const pluginDir = join(root, '.agents', 'plugins', 'lifeos');
+		const manifestPath = join(pluginDir, 'plugin.json');
+		const mcpPath = join(pluginDir, 'mcp_config.json');
+		mkdirSync(pluginDir, { recursive: true });
 		writeFileSync(
-			path,
+			manifestPath,
+			`${JSON.stringify({ name: 'custom-lifeos', description: 'keep me' }, null, 2)}\n`,
+			'utf-8',
+		);
+		writeFileSync(
+			mcpPath,
 			`${JSON.stringify(
 				{
 					projectSetting: 'keep',
@@ -141,15 +187,69 @@ command = "two"
 
 		await registerMcp(root, 'replace', { dshHome: join(root, '.absent-dsh') });
 
-		expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual({
+		expect(JSON.parse(readFileSync(manifestPath, 'utf-8'))).toEqual({
+			name: 'lifeos',
+			description: 'keep me',
+		});
+		expect(JSON.parse(readFileSync(mcpPath, 'utf-8'))).toEqual({
 			projectSetting: 'keep',
 			mcpServers: {
 				other: { command: 'other' },
-				lifeos: {
-					command: 'lifeos',
-					args: ['--vault-root', root],
-				},
+				lifeos: resolveAntigravityMcpEntry(root),
 			},
 		});
+	});
+
+	it('迁移旧 .agents/mcp_config.json：仅含 lifeos 时删除，含其他配置时仅移除 lifeos', async () => {
+		const onlyLifeosRoot = makeRoot();
+		const onlyLifeosLegacy = join(onlyLifeosRoot, '.agents', 'mcp_config.json');
+		mkdirSync(dirname(onlyLifeosLegacy), { recursive: true });
+		writeFileSync(
+			onlyLifeosLegacy,
+			`${JSON.stringify({ mcpServers: { lifeos: { command: 'lifeos' } } }, null, 2)}\n`,
+			'utf-8',
+		);
+
+		await registerMcp(onlyLifeosRoot, 'replace', {
+			dshHome: join(onlyLifeosRoot, '.absent-dsh'),
+		});
+		expect(existsSync(onlyLifeosLegacy)).toBe(false);
+
+		const mixedRoot = makeRoot();
+		const mixedLegacy = join(mixedRoot, '.agents', 'mcp_config.json');
+		mkdirSync(dirname(mixedLegacy), { recursive: true });
+		writeFileSync(
+			mixedLegacy,
+			`${JSON.stringify(
+				{
+					projectSetting: 'keep',
+					mcpServers: {
+						other: { command: 'other' },
+						lifeos: { command: 'lifeos' },
+					},
+				},
+				null,
+				2,
+			)}\n`,
+			'utf-8',
+		);
+
+		await registerMcp(mixedRoot, 'replace', { dshHome: join(mixedRoot, '.absent-dsh') });
+		expect(existsSync(mixedLegacy)).toBe(true);
+		expect(JSON.parse(readFileSync(mixedLegacy, 'utf-8'))).toEqual({
+			projectSetting: 'keep',
+			mcpServers: {
+				other: { command: 'other' },
+			},
+		});
+
+		const brokenRoot = makeRoot();
+		const brokenLegacy = join(brokenRoot, '.agents', 'mcp_config.json');
+		mkdirSync(dirname(brokenLegacy), { recursive: true });
+		const brokenRaw = '{"mcpServers":\n';
+		writeFileSync(brokenLegacy, brokenRaw, 'utf-8');
+
+		await registerMcp(brokenRoot, 'replace', { dshHome: join(brokenRoot, '.absent-dsh') });
+		expect(readFileSync(brokenLegacy, 'utf-8')).toBe(brokenRaw);
 	});
 });

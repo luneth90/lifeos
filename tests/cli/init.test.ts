@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import init from '../../src/cli/commands/init.js';
+import { resolveAntigravityMcpEntry } from '../../src/cli/utils/mcp-register.js';
 import { VERSION } from '../../src/cli/utils/version.js';
 
 function makeTmpDir() {
@@ -139,18 +140,21 @@ describe.each(['zh', 'en'] as const)('lifeos init --lang %s', (lang) => {
 		expect(versions.assets).toBe(VERSION);
 	});
 
-	test('为 Antigravity 生成项目级 MCP 配置', () => {
+	test('为 Antigravity 生成项目级插件 MCP 配置', () => {
+		const manifest = JSON.parse(
+			readFileSync(join(dir, '.agents', 'plugins', 'lifeos', 'plugin.json'), 'utf-8'),
+		) as Record<string, unknown>;
+		expect(manifest).toEqual({ name: 'lifeos' });
+
 		const config = JSON.parse(
-			readFileSync(join(dir, '.agents', 'mcp_config.json'), 'utf-8'),
+			readFileSync(join(dir, '.agents', 'plugins', 'lifeos', 'mcp_config.json'), 'utf-8'),
 		) as Record<string, unknown>;
 		expect(config).toEqual({
 			mcpServers: {
-				lifeos: {
-					command: 'lifeos',
-					args: ['--vault-root', dir],
-				},
+				lifeos: resolveAntigravityMcpEntry(dir),
 			},
 		});
+		expect(existsSync(join(dir, '.agents', 'mcp_config.json'))).toBe(false);
 	});
 
 	test('写入 opened 的最终 V2/V5 fresh-install 收据', () => {

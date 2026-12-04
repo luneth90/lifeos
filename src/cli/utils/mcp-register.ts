@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isMap, isSeq, parseDocument } from 'yaml';
 import type { Document, YAMLMap, YAMLSeq } from 'yaml';
 import { dim, green, log } from './ui.js';
@@ -12,9 +13,52 @@ interface McpServerEntry {
 
 export type MergeMode = 'replace' | 'merge-missing';
 
+export interface AntigravityRuntimeOptions {
+	/** 覆盖解析出的 Node 可执行文件路径（供测试使用）。 */
+	execPath?: string;
+	/** 覆盖解析出的 lifeos CLI 入口路径（供测试使用）。 */
+	cliEntry?: string;
+	/** 覆盖入口文件存在性检查（供测试使用）。 */
+	exists?: (path: string) => boolean;
+}
+
 export interface RegisterMcpOptions {
 	/** DeepSeek Harness home（$DSH_HOME 优先，默认 ~/.dsh），用于覆盖 DSH 注册目标目录。 */
 	dshHome?: string;
+	/** 覆盖 Antigravity 运行时绝对路径解析参数（供测试使用）。 */
+	antigravityRuntime?: AntigravityRuntimeOptions;
+}
+
+function defaultLifeosCliEntry(): string {
+	return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'bin', 'lifeos.js');
+}
+
+function isEphemeralCliPath(filePath: string): boolean {
+	return filePath.split(/[\\/]+/).includes('_npx');
+}
+
+/**
+ * 为 Antigravity（桌面端 2.0 / IDE 与 agy CLI）解析项目级插件 MCP 启动命令。
+ * 优先使用运行时绝对路径（process.execPath + bin/lifeos.js），避免 macOS GUI 受限 PATH 触发 ENOENT；
+ * 当处于 npx 临时缓存目录或入口不可用时，安全回退为裸命令 `lifeos`。
+ */
+export function resolveAntigravityMcpEntry(
+	vaultRoot: string,
+	runtime: AntigravityRuntimeOptions = {},
+): McpServerEntry {
+	const execPath = runtime.execPath ?? process.execPath;
+	const cliEntry = runtime.cliEntry ?? defaultLifeosCliEntry();
+	const checkExists = runtime.exists ?? existsSync;
+	if (execPath && cliEntry && !isEphemeralCliPath(cliEntry) && checkExists(cliEntry)) {
+		return {
+			command: execPath,
+			args: [cliEntry, '--vault-root', vaultRoot],
+		};
+	}
+	return {
+		command: 'lifeos',
+		args: ['--vault-root', vaultRoot],
+	};
 }
 
 /** DSH 的 cordis.patch.yml 中 LifeOS MCP 插件条目 id。 */
@@ -83,10 +127,15 @@ export async function registerMcp(
 	);
 	registered.push(`OpenCode → ${dim(opencodePath)}`);
 
-	// Antigravity — project-level .agents/mcp_config.json
-	const antigravityPath = join(vaultRoot, '.agents', 'mcp_config.json');
-	mergeJsonConfig(antigravityPath, 'mcpServers', 'lifeos', { ...entry }, mode);
-	registered.push(`Antigravity → ${dim(antigravityPath)}`);
+	// Antigravity — project-level plugin .agents/plugins/lifeos/ (Desktop 2.0 / IDE + agy CLI)
+	const antigravityPluginDir = join(vaultRoot, '.agents', 'plugins', 'lifeos');
+	const antigravityManifestPath = join(antigravityPluginDir, 'plugin.json');
+	const antigravityMcpPath = join(antigravityPluginDir, 'mcp_config.json');
+	const antigravityEntry = resolveAntigravityMcpEntry(vaultRoot, options.antigravityRuntime);
+	ensureAntigravityPluginManifest(antigravityManifestPath, mode);
+	mergeJsonConfig(antigravityMcpPath, 'mcpServers', 'lifeos', { ...antigravityEntry }, mode);
+	cleanupLegacyAntigravityConfig(join(vaultRoot, '.agents', 'mcp_config.json'));
+	registered.push(`Antigravity → ${dim(antigravityPluginDir)}`);
 
 	// DSH（DeepSeek Harness）— home 级 cordis.patch.yml，对所有 profile 生效
 	const dshHome = resolveDshHome(options.dshHome);
@@ -157,6 +206,59 @@ function mergeDshPatch(filePath: string, vaultRoot: string, mode: MergeMode): vo
 
 	mkdirSync(dirname(filePath), { recursive: true });
 	writeFileSync(filePath, doc.toString());
+}
+
+function ensureAntigravityPluginManifest(filePath: string, mode: MergeMode): void {
+	let manifest: Record<string, unknown> = {};
+	if (existsSync(filePath)) {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(readFileSync(filePath, 'utf-8'));
+		} catch {
+			throw new Error(
+				`Existing JSON configuration cannot be parsed; refusing to overwrite: ${filePath}`,
+			);
+		}
+		if (!isRecord(parsed))
+			throw new Error(`Existing JSON configuration root must be an object: ${filePath}`);
+		manifest = parsed;
+	} else {
+		mkdirSync(dirname(filePath), { recursive: true });
+	}
+	if (mode === 'replace' || typeof manifest.name !== 'string' || manifest.name.trim() === '') {
+		manifest.name = 'lifeos';
+	}
+	writeFileSync(filePath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+/**
+ * 安全迁移清理旧版 `.agents/mcp_config.json` 中的 `lifeos` 条目：
+ * - 若文件不存在或非合法 JSON 对象，直接跳过并保留原文；
+ * - 若包含其他 MCP Server 或顶层配置，只移除 `mcpServers.lifeos`；
+ * - 仅当移除后 `mcpServers` 为空且无其他顶层字段时删除旧文件。
+ */
+function cleanupLegacyAntigravityConfig(filePath: string): void {
+	if (!existsSync(filePath)) return;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(readFileSync(filePath, 'utf-8'));
+	} catch {
+		return;
+	}
+	if (!isRecord(parsed)) return;
+	const servers = parsed.mcpServers;
+	if (!isRecord(servers) || !Object.prototype.hasOwnProperty.call(servers, 'lifeos')) return;
+
+	const remainingServers = Object.fromEntries(
+		Object.entries(servers).filter(([key]) => key !== 'lifeos'),
+	);
+	const otherTopKeys = Object.keys(parsed).filter((key) => key !== 'mcpServers');
+	if (Object.keys(remainingServers).length === 0 && otherTopKeys.length === 0) {
+		unlinkSync(filePath);
+		return;
+	}
+	const updated: Record<string, unknown> = { ...parsed, mcpServers: remainingServers };
+	writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`);
 }
 
 function mergeJsonConfig(
